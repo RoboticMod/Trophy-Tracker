@@ -1,5 +1,9 @@
 # Redesign handoff: Notebook layout (written 2026-12-09, at 0.23.0)
 
+> **Status, 2026-12-11:** Phases 1–3 shipped as 0.24.0–0.26.1. **Phase 4 below is
+> superseded** by `CLAUDE_CODE_HANDOFF.md` and the pictures in `design/redesign/`.
+> Kept for the reasoning behind each phase.
+
 Read `Orientation.md` and `CLAUDE_CODE_HANDOFF.md` first. Their working rules,
 ship steps (lint, build, changelog, version bump in three places, Orientation
 under 250 lines) and hard rules all still apply. This file says **what** to
