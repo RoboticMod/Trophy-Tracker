@@ -22,7 +22,9 @@ import {
   youTubeThumbUrl,
   youTubeWatchUrl,
 } from '../../lib/notes';
-import { completionPercent } from '../../lib/completion';
+import { completionPercent, isPerfect, meterTone } from '../../lib/completion';
+import { TrophyBadge } from '../TrophyBadge';
+import { PlatformIcon } from '../PlatformIcon';
 import { Meter, Select } from '../ui';
 import { cn } from '../../lib/cn';
 
@@ -209,7 +211,7 @@ export const CheckBlock: React.FC<BlockProps<'check'>> = ({ block, onChange, ...
       <span
         className={cn(
           'flex h-5 w-5 items-center justify-center rounded-[6px] transition-colors',
-          block.done ? 'bg-positive-700' : 'border-2 border-gray-500',
+          block.done ? 'bg-violet-900' : 'border-2 border-violet-900/35',
         )}
       >
         {block.done ? <Check size={13} strokeWidth={3} className="text-gray-50" /> : null}
@@ -253,7 +255,7 @@ export const CounterBlock: React.FC<BlockProps<'counter'>> = ({
           <Minus size={18} />
         </StepButton>
         <span className="min-w-14 text-center tabular-nums">
-          <span className={cn('text-600 font-bold leading-8', atGoal ? 'text-positive-900' : 'text-gray-1000')}>
+          <span className={cn('text-600 font-bold leading-8', atGoal ? 'text-accent-900' : 'text-gray-1000')}>
             {block.value}
           </span>
           {block.goal !== undefined ? (
@@ -267,7 +269,7 @@ export const CounterBlock: React.FC<BlockProps<'counter'>> = ({
       {block.goal !== undefined ? (
         <Meter
           value={(block.value / block.goal) * 100}
-          tone={atGoal ? 'positive' : 'violet'}
+          tone="accent"
           label={`${block.label || 'Counter'} toward its goal`}
         />
       ) : null}
@@ -352,14 +354,17 @@ export const TrophiesBlock: React.FC<BlockProps<'trophies'> & { noteGameIds: str
   return (
     <div className={cn(surface, 'flex flex-col gap-3')}>
       <div className="flex items-center gap-3">
-        <Trophy size={18} className="shrink-0 text-accent-900" />
-        <span className="min-w-0 flex-1 truncate text-90 text-gray-700">{game.title}</span>
+        <TrophyBadge platform={game.platform} size={20} muted={!isPerfect(game)} glow={false} />
+        <PlatformIcon platform={game.platform} size={13} className="shrink-0 text-gray-700" />
+        <span className="-ml-1.5 min-w-0 flex-1 truncate text-90 text-gray-700">{game.title}</span>
         <span className="tabular-nums">
-          <span className="text-600 font-bold leading-8 text-gray-1000">{unlocked}</span>
+          <span className={cn('text-600 font-bold leading-8', isPerfect(game) ? 'text-trophy-900' : 'text-gray-1000')}>
+            {unlocked}
+          </span>
           <span className="text-100 text-gray-600"> / {total}</span>
         </span>
       </div>
-      <Meter value={completionPercent(game)} label={`${game.title} trophies`} />
+      <Meter value={completionPercent(game)} tone={meterTone(game)} label={`${game.title} trophies`} />
     </div>
   );
 };
@@ -447,7 +452,7 @@ export const YouTubeBlock: React.FC<BlockProps<'youtube'>> = ({ block, onChange,
               onClick={() => play(stamp.t)}
               className="flex h-9 items-center gap-2 pl-2.5 pr-1.5 text-75 text-gray-800 hover:text-gray-1000"
             >
-              <span className="font-bold tabular-nums text-trophy-900">{formatTime(stamp.t)}</span>
+              <span className="font-bold tabular-nums text-accent-900">{formatTime(stamp.t)}</span>
               {stamp.label}
             </button>
             <button

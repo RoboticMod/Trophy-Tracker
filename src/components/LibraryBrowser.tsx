@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Gamepad2, Plus, Search, SlidersHorizontal } from 'lucide-react';
 import { useGame } from '../context/GameContext';
@@ -182,6 +182,11 @@ export const LibraryBrowser: React.FC<{ gameId?: string }> = ({ gameId }) => {
   }, [games, shelfValue, platform, rating, query, sortBy]);
 
   const requested = gameId ? games.find((g) => g.id === gameId) : undefined;
+  // A game deleted (here or on another device) leaves its address behind.
+  const gone = Boolean(gameId) && !requested && !loading;
+  useEffect(() => {
+    if (gone) navigate('/library', { replace: true });
+  }, [gone, navigate]);
   // A wide screen always has a page beside the list: the first game, until you pick one.
   const selected = requested ?? (wide ? shown[0] : undefined);
   const showList = wide || !requested;

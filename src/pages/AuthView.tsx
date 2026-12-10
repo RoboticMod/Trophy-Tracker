@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
-import { Loader2, LogIn, Mail } from 'lucide-react';
+import { Loader2, Mail } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { Wordmark } from '../components/Wordmark';
 import { getRememberMe } from '../lib/supabase';
-import { Button, Field, TextInput } from '../components/ui';
+import { Button, Field, Segmented, TextInput } from '../components/ui';
 import { EASE_OUT } from '../lib/motion';
 
 type Mode = 'signin' | 'signup';
@@ -50,12 +50,10 @@ export const AuthView: React.FC = () => {
           </div>
           <h1 className="text-400 font-bold tracking-tight text-gray-1000">Confirm your email</h1>
           <p className="text-100 text-gray-600">
-            We sent a confirmation link to <span className="text-gray-900">{email}</span>. Open it,
-            then come back and sign in.
+            Link sent to <span className="text-gray-900">{email}</span>
           </p>
           <Button
             variant="secondary"
-            buttonStyle="outline"
             size="l"
             className="w-full"
             onClick={() => {
@@ -72,15 +70,22 @@ export const AuthView: React.FC = () => {
 
   return (
     <Shell>
-      <div className="mb-6 space-y-3 text-center">
-        {/* The same lockup the app's top bar carries, so the first screen and
+      <div className="mb-7 flex flex-col gap-7">
+        {/* The same lockup the app's sidebar carries, so the first screen and
             every screen after it introduce the app the same way. */}
         <Wordmark className="justify-center" />
-        <p className="text-100 text-gray-600">
-          {mode === 'signin'
-            ? 'Sign in to reach your library on any device.'
-            : 'Create an account to start tracking.'}
-        </p>
+        <Segmented
+          label="Sign in or create an account"
+          value={mode}
+          onChange={(next) => {
+            setMode(next);
+            setError(null);
+          }}
+          options={[
+            { value: 'signin', label: 'Sign in' },
+            { value: 'signup', label: 'Create account' },
+          ]}
+        />
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-4">
@@ -98,10 +103,7 @@ export const AuthView: React.FC = () => {
           )}
         </Field>
 
-        <Field
-          label="Password"
-          description={mode === 'signup' ? 'At least 8 characters.' : undefined}
-        >
+        <Field label="Password" description={mode === 'signup' ? 'At least 8 characters' : undefined}>
           {(props) => (
             <TextInput
               {...props}
@@ -136,25 +138,11 @@ export const AuthView: React.FC = () => {
           </p>
         ) : null}
 
-        <Button type="submit" variant="accent" size="l" className="w-full" disabled={busy}>
-          {busy ? <Loader2 size={16} className="animate-spin" /> : <LogIn size={16} />}
+        <Button type="submit" variant="accent" size="l" className="mt-2 w-full md:h-11" disabled={busy}>
+          {busy ? <Loader2 size={16} className="animate-spin" /> : null}
           <span>{mode === 'signin' ? 'Sign in' : 'Create account'}</span>
         </Button>
       </form>
-
-      <p className="mt-5 text-center text-75 text-gray-600">
-        {mode === 'signin' ? "Don't have an account?" : 'Already have an account?'}{' '}
-        <button
-          type="button"
-          onClick={() => {
-            setMode(mode === 'signin' ? 'signup' : 'signin');
-            setError(null);
-          }}
-          className="rounded-sm font-semibold text-accent-900 hover:underline"
-        >
-          {mode === 'signin' ? 'Create one' : 'Sign in'}
-        </button>
-      </p>
     </Shell>
   );
 };
@@ -167,7 +155,7 @@ const Shell: React.FC<{ children: React.ReactNode }> = ({ children }) => (
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.25, ease: EASE_OUT }}
-      className="panel relative z-10 w-full max-w-sm rounded-lg p-7"
+      className="panel relative z-10 w-full max-w-100 rounded-xl p-7 md:p-9"
     >
       {children}
     </motion.div>

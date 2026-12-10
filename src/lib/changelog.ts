@@ -21,6 +21,20 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.30.0',
+    date: '2026-12-11',
+    title: 'New Settings, sign-in and setup',
+    changes: [
+      'Settings lists its sections beside the one you are in. On a phone it opens on your profile and grouped rows, and each row opens its section.',
+      'Account has your picture, name and email at the top, then Display name, Sign out and Delete account.',
+      'Sign in and Create account sit side by side at the top of the sign-in screen.',
+      'Setup shows how far along you are. Finished steps fold away to a tick.',
+      'Folders are edited with Cancel and Save, and the chosen colour wears a ring. The add game window has Search and Custom.',
+      'In notes, ticks are violet, counters and video timestamps are blue, and the trophies block shows its platform award.',
+      'Restoring a backup marks in orange anything the backup has fewer of.',
+    ],
+  },
+  {
     version: '0.29.0',
     date: '2026-12-11',
     title: 'New list pages',

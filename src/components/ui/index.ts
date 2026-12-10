@@ -19,3 +19,4 @@ export { MarqueeText } from './MarqueeText';
 export { PageHeader } from './PageHeader';
 export type { PageIconTone } from './PageHeader';
 export { SectionLabel } from './SectionLabel';
+export { Segmented } from './Segmented';

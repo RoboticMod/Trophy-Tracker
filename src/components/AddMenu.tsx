@@ -45,9 +45,9 @@ export const AddMenu: React.FC<{
         setOpen(false);
         run();
       }}
-      className="flex h-11 w-full items-center gap-2.5 rounded-sm px-2.5 text-left text-90 font-bold text-gray-800 transition-colors hover:bg-white/8 hover:text-gray-1000 lg:h-9"
+      className="flex h-11 w-full items-center gap-2.5 rounded-sm px-2.5 text-left text-100 text-gray-900 transition-colors hover:bg-white/8 hover:text-gray-1000 lg:h-9"
     >
-      <Icon size={16} className="shrink-0 text-gray-600" />
+      <Icon size={16} className="shrink-0 text-gray-700" />
       {label}
     </button>
   );

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, useContext, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   ChevronRight,
@@ -7,7 +7,6 @@ import {
   Upload,
   Check,
   RefreshCw,
-  User,
   Sliders,
   Play,
   Copy,
@@ -17,7 +16,6 @@ import {
   RotateCcw,
   LogOut,
   Loader2,
-  UserX,
   Palette,
   ScrollText,
   X,
@@ -75,9 +73,9 @@ import {
   TextInput,
 } from '../components/ui';
 import { cn } from '../lib/cn';
-import { formatDate, relativeTime } from '../lib/format';
+import { formatDate } from '../lib/format';
 import { APP_VERSION, CHANGELOG } from '../lib/changelog';
-import { useIsPhone, useMediaQuery } from '../lib/useMediaQuery';
+import { useMediaQuery } from '../lib/useMediaQuery';
 
 /** The groups the page is split into, in order — and the wide screen's nav. */
 const SETTINGS_GROUPS = [
@@ -91,70 +89,47 @@ const SETTINGS_GROUPS = [
 
 type SettingsGroupId = (typeof SETTINGS_GROUPS)[number]['id'];
 
-/**
- * Which group a wide screen is showing. Null below 1280, where every group is
- * on the page at once.
- */
+/** Which group is open. Every layout shows one group at a time. */
 const ActiveGroupContext = createContext<SettingsGroupId | null>(null);
 
-/**
- * A titled run of related cards.
- *
- * The page was one flat column of eleven cards, so finding the one you wanted
- * meant reading all of them. These are the same cards — only the heading above
- * each run is new. From 1280 a group is a page of its own, chosen from the
- * list beside it, and the nav names it instead of an eyebrow above it.
- */
+/** One group's cards, shown while it is the open one. */
 const SettingsGroup: React.FC<{ id: SettingsGroupId; children: React.ReactNode }> = ({
   id,
   children,
 }) => {
   const active = useContext(ActiveGroupContext);
-  const [params] = useSearchParams();
-  const ref = useRef<HTMLElement>(null);
-
-  // Sent here by name — "link it in Settings" from a game's sync status. One
-  // column shows every group, so the one asked for is scrolled to; two
-  // columns open it instead (see SettingsLayout).
-  const requested = params.get('section') === id;
-  useEffect(() => {
-    if (requested && active === null) ref.current?.scrollIntoView({ block: 'start' });
-  }, [requested, active]);
-
-  if (active !== null && active !== id) return null;
-
+  if (active !== id) return null;
   return (
-    <section ref={ref} id={`settings-${id}`} className="scroll-mt-20 space-y-3">
-      {active === null ? (
-        <h2 className="eyebrow px-0.5 text-gray-600">
-          {SETTINGS_GROUPS.find((group) => group.id === id)?.title}
-        </h2>
-      ) : null}
-      <div className={active === null ? 'space-y-6' : 'space-y-4'}>{children}</div>
+    <section id={`settings-${id}`} className="space-y-4">
+      {children}
     </section>
   );
 };
 
 /**
- * The groups, either stacked in one column or — from 1280 — as a 260px list of
- * their names beside the one that is open. Two columns only there: below it the
- * panels would be squeezed to make room for a list that a scroll already is.
+ * From 1024: a 220px list of the groups beside the open one, which is held to
+ * 640px. Below that: `index` (a profile card and grouped rows) until a row
+ * opens a group, which then fills the page and back returns to the rows.
+ *
+ * `?section=<id>` opens a group by name at every width — "link it in Settings"
+ * from a game's sync status lands on Connected accounts.
  */
-const SettingsLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const wide = useMediaQuery('(min-width: 80rem)');
-  const [params] = useSearchParams();
+const SettingsLayout: React.FC<{ index: React.ReactNode; children: React.ReactNode }> = ({
+  index,
+  children,
+}) => {
+  const desktop = useMediaQuery('(min-width: 64rem)');
+  const [params, setParams] = useSearchParams();
   const requested = SETTINGS_GROUPS.find((group) => group.id === params.get('section'))?.id;
-  const [active, setActive] = useState<SettingsGroupId>(requested ?? 'account');
 
-  // A second link while already here opens the group it names.
-  useEffect(() => {
-    if (requested) setActive(requested);
-  }, [requested]);
+  if (!desktop) {
+    if (!requested) return <>{index}</>;
+    return <ActiveGroupContext.Provider value={requested}>{children}</ActiveGroupContext.Provider>;
+  }
 
-  if (!wide) return <div className="space-y-8">{children}</div>;
-
+  const active = requested ?? 'account';
   return (
-    <div className="grid grid-cols-[16.25rem_minmax(0,1fr)] items-start gap-6">
+    <div className="grid grid-cols-[13.75rem_minmax(0,40rem)] items-start gap-12">
       <nav aria-label="Settings sections" className="flex flex-col gap-0.5">
         {SETTINGS_GROUPS.map((group) => {
           const selected = group.id === active;
@@ -162,17 +137,16 @@ const SettingsLayout: React.FC<{ children: React.ReactNode }> = ({ children }) =
             <button
               key={group.id}
               type="button"
-              onClick={() => setActive(group.id)}
+              onClick={() => setParams({ section: group.id }, { replace: true })}
               aria-current={selected ? 'page' : undefined}
               className={cn(
-                'flex h-11 items-center gap-2.5 rounded-md px-3.5 text-left text-90 font-bold transition-colors',
+                'flex h-10 items-center rounded-md px-3 text-left text-100 transition-colors',
                 selected
-                  ? 'bg-accent-700/14 text-accent-900'
+                  ? 'bg-accent-200 font-bold text-accent-900'
                   : 'text-gray-800 hover:bg-white/5 hover:text-gray-1000',
               )}
             >
               <span className="min-w-0 flex-1 truncate">{group.title}</span>
-              {selected ? <ChevronRight size={16} className="shrink-0" /> : null}
             </button>
           );
         })}
@@ -184,6 +158,49 @@ const SettingsLayout: React.FC<{ children: React.ReactNode }> = ({ children }) =
     </div>
   );
 };
+
+/** A run of rows in one rounded box, as the phone's Settings index lists them. */
+const RowGroup: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <div className="divide-y divide-gray-200 overflow-hidden rounded-lg bg-gray-100">{children}</div>
+);
+
+const IndexRow: React.FC<{
+  label: React.ReactNode;
+  detail?: React.ReactNode;
+  onClick: () => void;
+  tone?: 'negative';
+  chevron?: boolean;
+}> = ({ label, detail, onClick, tone, chevron = true }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    className="flex min-h-13 w-full items-center gap-3 px-4 text-left transition-colors hover:bg-white/3"
+  >
+    <span className={cn('min-w-0 flex-1 truncate text-100', tone === 'negative' ? 'text-negative-900' : 'text-gray-1000')}>
+      {label}
+    </span>
+    {detail ? <span className="flex shrink-0 items-center gap-1.5 text-90 text-gray-700">{detail}</span> : null}
+    {chevron ? <ChevronRight size={16} className="shrink-0 text-gray-600" /> : null}
+  </button>
+);
+
+/** The profile picture, or the name's first letter. */
+const Avatar: React.FC<{ profile: UserProfile; size: 'm' | 'l' }> = ({ profile, size }) => (
+  <span
+    className={cn(
+      'flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-200',
+      size === 'l' ? 'h-16 w-16' : 'h-12 w-12',
+    )}
+  >
+    {profile.avatarUrl ? (
+      <img src={profile.avatarUrl} alt="" className="h-full w-full object-cover" />
+    ) : (
+      <span className={cn('font-bold text-gray-800', size === 'l' ? 'text-500' : 'text-150')}>
+        {(profile.username || 'P').charAt(0).toUpperCase()}
+      </span>
+    )}
+  </span>
+);
 
 /** Speaker icon matching the level, the way a system volume control does. */
 const VolumeIcon: React.FC<{ volume: number }> = ({ volume }) => {
@@ -221,6 +238,7 @@ export const SettingsView: React.FC = () => {
     isOnline,
     pendingWrites,
     lastSyncedAt,
+    platformAccounts,
   } = useGame();
   const { notes } = useNotes();
   const { user, signOut } = useAuth();
@@ -233,14 +251,15 @@ export const SettingsView: React.FC = () => {
   const [pendingRestore, setPendingRestore] = useState<PendingRestore | null>(null);
   const [restoring, setRestoring] = useState(false);
   const [trophyScope, setTrophyScope] = usePsnTrophyScope();
-  const { syncEverything, lastRunAt } = useSync();
-  const phone = useIsPhone();
-  const wide = useMediaQuery('(min-width: 80rem)');
+  const { syncEverything } = useSync();
+  const desktop = useMediaQuery('(min-width: 64rem)');
+  const [, setParams] = useSearchParams();
+  /** Opens a group from the phone's rows, as a step back can undo. */
+  const openGroup = (id: SettingsGroupId) => setParams({ section: id });
   // Which option the sync now under way was started for, so only that button
   // shows the spinner rather than both of them at once.
   const [scopeSyncing, setScopeSyncing] = useState<PsnTrophyScope | null>(null);
   const [showSqlSchema, setShowSqlSchema] = useState(false);
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -420,171 +439,168 @@ export const SettingsView: React.FC = () => {
   };
 
   const listCount = (list: Collection[]) => list.filter((c) => !isPermanentCollection(c.id)).length;
+  /** Orange where the backup holds fewer than you have now: that is what you would lose. */
+  const fewer = (backup: number, now: number) => (backup < now ? 'text-notice-900' : 'text-gray-1000');
 
   return (
-    <div className={cn('mx-auto space-y-8 pb-10', !wide && 'max-w-3xl')}>
-      {phone ? (
-        // No title on a phone: the app header names the page, and repeating
-        // it a line below cost the top of the screen.
-        <div className="border-b border-gray-200 pb-5">
-          <p className="text-75 text-gray-700">
-            Version {APP_VERSION}
-          </p>
-        </div>
-      ) : (
-        <PageHeader
-          title="Settings"
-          subtitle={[
-            `Signed in as ${profile.username || user?.email || 'you'}`,
-            lastRunAt ? `last synced ${relativeTime(lastRunAt)}` : null,
-            `version ${APP_VERSION}`,
-          ]
-            .filter(Boolean)
-            .join(' · ')}
-        />
-      )}
+    <div className="mx-auto max-w-[1760px] space-y-8 pb-10">
+      {desktop ? <PageHeader title="Settings" /> : null}
 
-      <SettingsLayout>
+      <SettingsLayout
+        index={
+          <div className="space-y-5">
+            <button
+              type="button"
+              onClick={() => openGroup('account')}
+              className="flex w-full items-center gap-4 rounded-lg bg-gray-100 px-4 py-4 text-left transition-colors hover:bg-gray-200"
+            >
+              <Avatar profile={profile} size="m" />
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="truncate text-150 font-bold text-gray-1000">
+                  {profile.username || 'Player'}
+                </span>
+                <span className="truncate text-90 text-gray-700">{user?.email ?? 'Signed in'}</span>
+              </span>
+              <ChevronRight size={16} className="shrink-0 text-gray-600" />
+            </button>
+
+            <RowGroup>
+              <IndexRow
+                label="Connected accounts"
+                detail={
+                  platformAccounts?.steamId || platformAccounts?.psnOnlineId ? (
+                    <>
+                      {platformAccounts.steamId ? <PlatformIcon platform="steam" size={14} /> : null}
+                      {platformAccounts.psnOnlineId ? <PlatformIcon platform="ps5" size={14} /> : null}
+                      {platformAccounts.steamId && platformAccounts.psnOnlineId
+                        ? 'Both'
+                        : platformAccounts.steamId
+                          ? 'Steam'
+                          : 'PlayStation'}
+                    </>
+                  ) : undefined
+                }
+                onClick={() => openGroup('connected')}
+              />
+              <IndexRow label="Customization" onClick={() => openGroup('customization')} />
+              <IndexRow label="Appearance" onClick={() => openGroup('appearance')} />
+            </RowGroup>
+
+            <RowGroup>
+              <IndexRow
+                label="Cloud storage"
+                chevron={false}
+                detail={
+                  <span
+                    className={cn(
+                      'flex items-center gap-1.5',
+                      !isOnline ? 'text-notice-900' : pendingWrites > 0 ? 'text-accent-900' : 'text-positive-900',
+                    )}
+                  >
+                    <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-current" />
+                    {!isOnline ? 'Offline' : pendingWrites > 0 ? `${pendingWrites} pending` : 'Connected'}
+                  </span>
+                }
+                onClick={() => openGroup('data')}
+              />
+              <IndexRow label="Backup & restore" onClick={() => openGroup('data')} />
+              <IndexRow label="Changelog" detail={APP_VERSION} onClick={() => openGroup('changelog')} />
+            </RowGroup>
+
+            <RowGroup>
+              <IndexRow label="Sign out" chevron={false} onClick={handleSignOut} />
+              <IndexRow
+                label="Delete account"
+                tone="negative"
+                chevron={false}
+                onClick={() => openGroup('account')}
+              />
+            </RowGroup>
+          </div>
+        }
+      >
 
       <SettingsGroup id="account">
       {/* Account ------------------------------------------------------------ */}
-      <Card className="space-y-5">
-        <SectionHeader
-          icon={<User size={18} />}
-          title="Account"
-          description={user?.email ?? 'Signed in'}
-          action={
-            <Button variant="secondary" buttonStyle="outline" size="s" onClick={handleSignOut}>
-              <LogOut size={13} />
-              Sign out
-            </Button>
-          }
-        />
-
-        <div className="flex flex-col gap-4 panel-inset rounded-md p-4 sm:flex-row sm:items-center">
-          <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-200 ring-1 ring-gray-300">
-            {profile.avatarUrl ? (
-              <img src={profile.avatarUrl} alt="" className="h-full w-full object-cover" />
-            ) : (
-              <span className="text-500 font-bold text-gray-700">
-                {(profile.username || 'P').charAt(0).toUpperCase()}
-              </span>
-            )}
-          </div>
-
-          <div className="flex-1 space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <label className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-sm bg-accent-700 px-4 text-100 font-semibold text-gray-1000 transition-colors hover:bg-accent-800">
-                <Upload size={13} />
-                <span>Upload image</span>
-                <input type="file" accept="image/*" onChange={handleAvatarFile} className="hidden" />
-              </label>
-              {profile.avatarUrl && (
-                <Button
-                  buttonStyle="subtle"
-                  size="s"
-                  variant="negative"
-                  onClick={() => updateProfile({ avatarUrl: undefined })}
-                >
-                  <X size={12} />
-                  Remove
-                </Button>
-              )}
-            </div>
-            {avatarError ? <p className="text-50 text-negative-900">{avatarError}</p> : null}
-          </div>
+      <div className="flex flex-wrap items-center gap-4">
+        <Avatar profile={profile} size="l" />
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <p className="truncate text-500 font-bold text-gray-1000">{profile.username || 'Player'}</p>
+          <p className="truncate text-90 text-gray-700">{user?.email ?? 'Signed in'}</p>
         </div>
+        <div className="flex items-center gap-2">
+          {profile.avatarUrl ? (
+            <Button buttonStyle="subtle" variant="negative" size="m" onClick={() => updateProfile({ avatarUrl: undefined })}>
+              <X size={13} />
+              Remove
+            </Button>
+          ) : null}
+          <label className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-sm bg-gray-200 px-4 text-100 font-bold text-gray-900 transition-colors hover:bg-gray-300">
+            <Upload size={13} />
+            <span>Upload image</span>
+            <input type="file" accept="image/*" onChange={handleAvatarFile} className="hidden" />
+          </label>
+        </div>
+      </div>
+      {avatarError ? <p className="text-75 text-negative-900">{avatarError}</p> : null}
 
-        <form onSubmit={handleSaveAccount} className="flex flex-wrap items-end gap-3">
-          <Field label="Display name" className="min-w-56 flex-1">
+      <form onSubmit={handleSaveAccount} className="flex items-end gap-3 pt-2">
+        <Field label="Display name" className="min-w-0 flex-1">
+          {(props) => (
+            <TextInput
+              {...props}
+              value={usernameInput}
+              onChange={(e) => setUsernameInput(e.target.value)}
+              placeholder="Player"
+            />
+          )}
+        </Field>
+        <Button type="submit" variant="accent" size="l">
+          {savedProfile ? <Check size={14} /> : null}
+          {savedProfile ? 'Saved' : 'Save'}
+        </Button>
+      </form>
+
+      <div className="flex items-center gap-4 border-y border-gray-200 py-4">
+        <div className="min-w-0 flex-1">
+          <p className="text-100 font-bold text-gray-1000">Sign out</p>
+          <p className="truncate text-75 text-gray-600">Signed in as {user?.email ?? 'you'}</p>
+        </div>
+        <Button size="m" onClick={handleSignOut}>
+          <LogOut size={13} />
+          Sign out
+        </Button>
+      </div>
+
+      {/* Delete account ---------------------------------------------------- */}
+      <div className="space-y-3 rounded-lg border border-negative-700/40 bg-negative-100 px-5 py-5">
+        <h2 className="text-150 font-bold text-negative-900">Delete account</h2>
+        {deleteError ? (
+          <p role="alert" className="text-75 font-semibold text-negative-900">
+            {deleteError}
+          </p>
+        ) : null}
+        {/* Typing the address is the point: a Delete button one click from a
+            Cancel button is not a decision, it is a slip waiting to happen. */}
+        <div className="flex items-end gap-3">
+          <Field label="Type your email to confirm" className="min-w-0 flex-1">
             {(props) => (
               <TextInput
                 {...props}
-                value={usernameInput}
-                onChange={(e) => setUsernameInput(e.target.value)}
-                placeholder="Player"
+                value={deleteConfirmText}
+                onChange={(e) => setDeleteConfirmText(e.target.value)}
+                placeholder={user?.email ?? ''}
+                autoComplete="off"
+                spellCheck={false}
               />
             )}
           </Field>
-          <Button type="submit" variant="accent">
-            {savedProfile ? <Check size={14} /> : null}
-            {savedProfile ? 'Saved' : 'Save name'}
+          <Button variant="negative" size="l" disabled={!deleteArmed || deleting} onClick={handleDeleteAccount}>
+            {deleting ? <Loader2 size={14} className="animate-spin" /> : null}
+            {deleting ? 'Deleting…' : 'Delete'}
           </Button>
-        </form>
-      </Card>
-
-        {/* Delete account ---------------------------------------------------- */}
-        <Card className="space-y-4 border-negative-700/40">
-          <SectionHeader
-            icon={<UserX size={18} />}
-            title="Delete account"
-            iconClassName="bg-negative-700/16 text-negative-900"
-          />
-
-          <p className="text-75 text-gray-700">
-            Everything goes with it. Export a backup first if you want one.
-          </p>
-
-          {deleteError && (
-            <p role="alert" className="text-75 font-semibold text-negative-900">
-              {deleteError}
-            </p>
-          )}
-
-          {confirmingDelete ? (
-            <div className="space-y-3">
-              {/* Typing the address is the point: a Delete button one click from
-                  a Cancel button is not a decision, it is a slip waiting to
-                  happen. */}
-              <Field
-                label="Type your email address to confirm"
-                description={user?.email ?? 'Signed in'}
-              >
-                {(props) => (
-                  <TextInput
-                    {...props}
-                    value={deleteConfirmText}
-                    onChange={(e) => setDeleteConfirmText(e.target.value)}
-                    placeholder={user?.email ?? ''}
-                    autoComplete="off"
-                    spellCheck={false}
-                  />
-                )}
-              </Field>
-
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  variant="negative"
-                  disabled={!deleteArmed || deleting}
-                  onClick={handleDeleteAccount}
-                >
-                  {deleting ? <Loader2 size={14} className="animate-spin" /> : <UserX size={14} />}
-                  <span>{deleting ? 'Deleting…' : 'Delete my account'}</span>
-                </Button>
-                <Button
-                  buttonStyle="subtle"
-                  disabled={deleting}
-                  onClick={() => {
-                    setConfirmingDelete(false);
-                    setDeleteConfirmText('');
-                    setDeleteError(null);
-                  }}
-                >
-                  Cancel
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <Button
-              variant="negative"
-              buttonStyle="outline"
-              onClick={() => setConfirmingDelete(true)}
-            >
-              <UserX size={14} />
-              <span>Delete account</span>
-            </Button>
-          )}
-        </Card>
+        </div>
+      </div>
       </SettingsGroup>
 
       <SettingsGroup id="connected">
@@ -965,6 +981,7 @@ export const SettingsView: React.FC = () => {
         isOpen={pendingRestore !== null}
         onClose={() => !restoring && setPendingRestore(null)}
         title="Replace everything with this backup?"
+        icon={<RotateCcw size={17} className="text-notice-900" />}
         footer={
           // A phone: Export across the top, Cancel and Replace sharing the row
           // under it at equal width. Wider: one row, Export apart on the left.
@@ -999,17 +1016,22 @@ export const SettingsView: React.FC = () => {
                 <tr>
                   <th scope="row" className="py-2 text-left font-semibold text-gray-800">Games</th>
                   <td className="py-2 text-right text-gray-900">{games.length}</td>
-                  <td className="py-2 text-right font-bold text-gray-1000">{pendingRestore.games.length}</td>
+                  <td className={cn('py-2 text-right font-bold', fewer(pendingRestore.games.length, games.length))}>{pendingRestore.games.length}</td>
                 </tr>
                 <tr>
                   <th scope="row" className="py-2 text-left font-semibold text-gray-800">Folders</th>
                   <td className="py-2 text-right text-gray-900">{listCount(collections)}</td>
-                  <td className="py-2 text-right font-bold text-gray-1000">{listCount(pendingRestore.collections)}</td>
+                  <td className={cn('py-2 text-right font-bold', fewer(listCount(pendingRestore.collections), listCount(collections)))}>{listCount(pendingRestore.collections)}</td>
                 </tr>
                 <tr>
                   <th scope="row" className="py-2 text-left font-semibold text-gray-800">Notes</th>
                   <td className="py-2 text-right text-gray-900">{notes.length}</td>
-                  <td className="py-2 text-right font-bold text-gray-1000">
+                  <td
+                    className={cn(
+                      'py-2 text-right font-bold',
+                      pendingRestore.notes ? fewer(pendingRestore.notes.length, notes.length) : 'text-gray-1000',
+                    )}
+                  >
                     {pendingRestore.notes ? pendingRestore.notes.length : 'Kept'}
                   </td>
                 </tr>

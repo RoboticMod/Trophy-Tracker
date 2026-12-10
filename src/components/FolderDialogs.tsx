@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 import { useGame, useNotes } from '../context/GameContext';
 import { COLLECTION_COLORS, DEFAULT_COLLECTION_COLOR } from '../lib/constants';
 import { isPermanentCollection } from '../lib/collections';
@@ -19,23 +19,27 @@ const ColourSwatches: React.FC<{ value: string; onChange: (color: string) => voi
   onChange,
 }) => (
   <fieldset>
-    <legend className="eyebrow mb-2 text-gray-700">Colour</legend>
-    <div className="flex flex-wrap gap-2">
+    <legend className="eyebrow mb-2.5 text-gray-700">Colour</legend>
+    <div className="flex flex-wrap gap-3 px-1">
       {COLLECTION_COLORS.map((preset) => (
         <button
           key={preset}
           type="button"
           onClick={() => onChange(preset)}
-          style={{ backgroundColor: preset }}
+          // The chosen one wears a ring in its own colour, a gap of the dialog
+          // between: colour is the thing being chosen, so nothing else is drawn.
+          style={{
+            backgroundColor: preset,
+            boxShadow:
+              value === preset ? `0 0 0 2px var(--color-gray-100), 0 0 0 4px ${preset}` : undefined,
+          }}
           aria-label={`Use colour ${preset}`}
           aria-pressed={value === preset}
           className={cn(
-            'flex h-7 w-7 items-center justify-center rounded-full transition-transform',
-            value === preset ? 'scale-110 ring-2 ring-gray-1000' : 'opacity-80 hover:opacity-100',
+            'h-6 w-6 rounded-full transition-opacity',
+            value === preset ? '' : 'opacity-85 hover:opacity-100',
           )}
-        >
-          {value === preset && <Check size={12} className="text-gray-25" />}
-        </button>
+        />
       ))}
     </div>
   </fieldset>
@@ -72,9 +76,12 @@ export const NewFolderDialog: React.FC<{
       title="New folder"
       initialFocusRef={nameRef}
       footer={
-        <Button type="submit" form="new-folder" variant="accent" disabled={!name.trim()}>
-          Create
-        </Button>
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button type="submit" form="new-folder" variant="accent" disabled={!name.trim()}>
+            Create
+          </Button>
+        </>
       }
     >
       <form id="new-folder" onSubmit={submit} className="space-y-4">
@@ -109,11 +116,13 @@ export const FolderEditDialog: React.FC<{
   const { updateCollection, deleteCollection, games } = useGame();
   const { notes } = useNotes();
   const [name, setName] = useState('');
+  const [color, setColor] = useState(DEFAULT_COLLECTION_COLOR);
   const [confirming, setConfirming] = useState(false);
 
   useEffect(() => {
     if (!isOpen || !folder) return;
     setName(folder.name);
+    setColor(folder.color || DEFAULT_COLLECTION_COLOR);
     setConfirming(false);
   }, [isOpen, folder]);
 
@@ -124,14 +133,17 @@ export const FolderEditDialog: React.FC<{
 
   const save = () => {
     const next = name.trim();
-    if (next && next !== folder.name) updateCollection(folder.id, { name: next });
+    const changes: Partial<Collection> = {};
+    if (next && next !== folder.name) changes.name = next;
+    if (!permanent && color !== (folder.color || DEFAULT_COLLECTION_COLOR)) changes.color = color;
+    if (Object.keys(changes).length > 0) updateCollection(folder.id, changes);
     onClose();
   };
 
   return (
     <Dialog
       isOpen={isOpen}
-      onClose={save}
+      onClose={onClose}
       title={permanent ? 'Rename shelf' : 'Edit folder'}
       footer={
         <div className="flex w-full items-center gap-2">
@@ -152,13 +164,15 @@ export const FolderEditDialog: React.FC<{
               </Button>
             </>
           ) : (
-            <Button variant="negative" buttonStyle="outline" onClick={() => setConfirming(true)}>
-              Delete
+            <Button variant="negative" buttonStyle="subtle" className="-ml-3" onClick={() => setConfirming(true)}>
+              <Trash2 size={13} />
+              Delete folder
             </Button>
           )}
           <span className="flex-1" />
+          <Button onClick={onClose}>Cancel</Button>
           <Button variant="accent" onClick={save}>
-            Done
+            Save
           </Button>
         </div>
       }
@@ -170,10 +184,12 @@ export const FolderEditDialog: React.FC<{
           )}
         </Field>
         {permanent ? null : (
-          <ColourSwatches
-            value={folder.color || DEFAULT_COLLECTION_COLOR}
-            onChange={(color) => updateCollection(folder.id, { color })}
-          />
+          <ColourSwatches value={color} onChange={setColor} />
+        )}
+        {permanent ? null : (
+          <p className="text-90 tabular-nums text-gray-600">
+            {gameCount} {gameCount === 1 ? 'game' : 'games'} · {noteCount} {noteCount === 1 ? 'note' : 'notes'}
+          </p>
         )}
         {confirming ? (
           <p className="rounded-md border border-negative-700/45 bg-negative-700/10 p-3 text-75 font-semibold text-negative-900">

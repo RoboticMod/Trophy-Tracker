@@ -3,11 +3,9 @@ import { createPortal } from 'react-dom';
 import { Trash2 } from 'lucide-react';
 import { useGame } from '../context/GameContext';
 import { UserGame } from '../types';
-import { PLATFORMS } from '../lib/constants';
 import { fromDateInput, toDateInput } from '../lib/format';
 import { syncFieldsFor } from '../lib/sync';
 import { useSync } from '../context/SyncContext';
-import { PlatformIcon } from './PlatformIcon';
 import { GameDetailsFields, GameDetailsValues } from './GameDetailsFields';
 import { PsnSyncStatus } from './PsnSyncStatus';
 import { SteamSyncStatus } from './SteamSyncStatus';
@@ -138,9 +136,7 @@ const EditGameForm: React.FC<{ game: UserGame; isOpen: boolean; onClose: () => v
     <Dialog
       isOpen={isOpen}
       onClose={onClose}
-      title={game.title}
-      description={PLATFORMS[values.platform].name}
-      icon={<PlatformIcon platform={values.platform} size={18} />}
+      title="Edit game"
       footer={
         // One row, always. The question wraps onto a second line inside its
         // own space rather than pushing Cancel and Save onto a row of their
@@ -179,11 +175,11 @@ const EditGameForm: React.FC<{ game: UserGame; isOpen: boolean; onClose: () => v
               onClick={() => setConfirmDelete(true)}
             >
               <Trash2 size={14} />
-              Delete game
+              Remove
             </Button>
           )}
 
-          <Button buttonStyle="subtle" className="shrink-0" onClick={onClose}>
+          <Button className="shrink-0" onClick={onClose}>
             Cancel
           </Button>
           <Button
@@ -193,7 +189,7 @@ const EditGameForm: React.FC<{ game: UserGame; isOpen: boolean; onClose: () => v
             className="shrink-0"
             disabled={!values.title.trim()}
           >
-            {phone && confirmDelete ? 'Save' : 'Save changes'}
+            Save
           </Button>
         </div>
       }

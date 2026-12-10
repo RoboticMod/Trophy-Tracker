@@ -27,7 +27,7 @@ Four fixed tabs: **Home · Notes · Library · Stats** ([`lib/navigation.ts`](sr
 | `/library`, `/library/:gameId` | `pages/LibraryView.tsx` → `LibraryBrowser` | Every game as rows + the game page (`GamePage`); from 1280 side by side |
 | `/library?list=` | `pages/ListView.tsx` | Its own page per list: Playing cards, Backlog table, Beaten/100% cover shelf, folder (notes, then game rows), Unshelved rows |
 | `/stats` | `pages/StatsView.tsx` | Period (`stats-period`), four tiles, four bar sections (`statsOrder`) |
-| `/settings` | `pages/SettingsView.tsx` | From the account menu; `?section=<id>` opens one group |
+| `/settings` | `pages/SettingsView.tsx` | From 1024 a 220px section list + one group; below, a profile card and grouped rows, `?section=<id>` opens one |
 | `/setup` | `pages/SetupView.tsx` | Where a brand-new account lands |
 
 Redirects: `/playing`, `/backlog`, `/achievements`, `/collections?list=`,
@@ -129,7 +129,8 @@ goal counters, spoilers). Folder dots are never gold.
 - **Shared pieces (Phase 4):** `PageHeader` (28px H1, icon tile, count, one
   control), `SectionLabel`, rows with a `gray-200` line above each and below
   the last, `meterTone(game)` (gold 100%, green Beaten, else blue),
-  `TrophyCount`, `MetaLine`, `RatingChip`, `NoteTile`, `StatTile surface="card"`.
+  `TrophyCount`, `MetaLine`, `RatingChip`, `NoteTile`, `StatTile surface="card"`,
+  `Segmented` (sign-in, add game).
 
 ## Shell
 
@@ -231,8 +232,10 @@ A library runs to 150 games, so anything per row is paid 150 times.
   conditional upsert would make it one.
 - `deleteCollection` writes once per affected game and note.
 - **Phase 4** (see `CLAUDE_CODE_HANDOFF.md`): 0.27.0 built the shared pieces,
-  Home and Stats; 0.28.0 Library and the game page; 0.29.0 the list pages.
-  Settings / sign-in / dialogs (0.30) are not built. Stats' Earned ignores the period.
+  Home and Stats; 0.28.0 Library and the game page; 0.29.0 the list pages;
+  0.30.0 Settings, sign-in, setup, folder and add/edit dialogs. Not matched to
+  the pictures yet: Edit's two-column fields, Store details, Connected accounts
+  rows on Setup. Stats' Earned ignores the period.
 - **Mixed line endings**: CRLF in `App.tsx`, `db.ts`, `types.ts`, several
   `ui/` files, `package-lock.json`, the edge function, `schema.sql`. Keep each
   file's own.

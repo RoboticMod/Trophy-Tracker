@@ -1,18 +1,11 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import {
-  ArrowRight,
-  Check,
-  Cloud,
-  CloudOff,
-  Gamepad2,
-  Plus,
-  RefreshCw,
-} from 'lucide-react';
+import { Check, Plus, RefreshCw } from 'lucide-react';
 import { useGame } from '../context/GameContext';
 import { GameCatalogCard } from '../components/GameCatalogCard';
 import { ConnectedAccounts } from '../components/ConnectedAccounts';
-import { Button, Card, SectionHeader } from '../components/ui';
+import { Button } from '../components/ui';
+import { canSearchRawg, useCatalogSettings } from '../lib/catalog';
 import { cn } from '../lib/cn';
 
 /**
@@ -28,70 +21,73 @@ import { cn } from '../lib/cn';
  * order they matter, reusing the Settings cards rather than restating them.
  */
 
-/** One numbered step, so the page reads as a sequence rather than a pile. */
+/** One numbered step. Done steps fold to a tick and one status word. */
 const Step: React.FC<{
   index: number;
   title: string;
-  description: string;
-  optional?: boolean;
-  done?: boolean;
+  status?: React.ReactNode;
+  state: 'done' | 'current' | 'todo';
   children?: React.ReactNode;
-}> = ({ index, title, description, optional, done, children }) => (
-  <section className="space-y-3">
-    <div className="flex items-start gap-3">
-      <span
-        className={cn(
-          'mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-75 font-bold tabular-nums',
-          done
-            ? 'border-positive-700/60 bg-positive-700/16 text-positive-900'
-            : 'border-gray-300 bg-black/25 text-gray-700',
-        )}
-      >
-        {done ? <Check size={14} /> : index}
-      </span>
-      <div className="min-w-0 space-y-0.5">
-        <h2 className="flex flex-wrap items-center gap-2 text-200 font-bold tracking-tight text-gray-1000">
-          {title}
-          {optional && (
-            <span className="eyebrow rounded-full border border-gray-300 px-2 py-0.5 text-gray-600">
-              Optional
-            </span>
-          )}
-        </h2>
-        <p className="text-75 text-gray-600">{description}</p>
+}> = ({ index, title, status, state, children }) => (
+  <section className="flex gap-4 border-b border-gray-200 py-5">
+    <span
+      className={cn(
+        'flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-75 font-bold tabular-nums',
+        state === 'done'
+          ? 'bg-positive-100 text-positive-900'
+          : state === 'current'
+            ? 'border-2 border-accent-700 text-accent-900'
+            : 'border border-gray-300 text-gray-700',
+      )}
+    >
+      {state === 'done' ? <Check size={14} strokeWidth={3} /> : index}
+    </span>
+    <div className="flex min-w-0 flex-1 flex-col gap-4">
+      <div className="flex flex-col gap-0.5">
+        <h2 className={cn('text-150 font-bold', state === 'todo' ? 'text-gray-800' : 'text-gray-1000')}>{title}</h2>
+        {status ? <div className="text-75 text-gray-600">{status}</div> : null}
       </div>
+      {state === 'done' ? null : children}
     </div>
-
-    {children}
   </section>
 );
 
 export const SetupView: React.FC = () => {
   const navigate = useNavigate();
-  const {
-    games,
-    isOnline,
-    error,
-    loading,
-    refresh,
-    platformAccounts,
-    setIsQuickAddOpen,
-  } = useGame();
+  const { games, isOnline, error, loading, refresh, platformAccounts, setIsQuickAddOpen } = useGame();
+  const { source, rawgKey } = useCatalogSettings();
 
   const linked = Boolean(platformAccounts?.steamId || platformAccounts?.psnAccountId);
+  const done = [
+    isOnline && !error,
+    source === 'steam' || canSearchRawg(rawgKey),
+    linked,
+    games.length > 0,
+  ];
+  const current = done.findIndex((d) => !d);
+  const stateOf = (i: number): 'done' | 'current' | 'todo' =>
+    done[i] ? 'done' : i === current ? 'current' : 'todo';
+  // One primary button on screen: Add game is it only once it is the step at hand.
+  const addIsCurrent = current === 3;
 
   return (
-    <div className="mx-auto max-w-3xl space-y-8 pb-10">
-      <div className="flex items-center gap-3 border-b border-gray-200 pb-5">
-        <div className="flex h-10 w-10 items-center justify-center rounded-md bg-accent-700/16 text-accent-900">
-          <Gamepad2 size={20} />
-        </div>
-        <div className="min-w-0">
-          <h1 className="text-600 font-bold tracking-tight text-gray-1000">Set up your library</h1>
-          <p className="text-75 text-gray-700">
-            Only the first two are needed.
-          </p>
-        </div>
+    <div className="mx-auto max-w-160 pb-10 pt-2">
+      <div className="flex items-baseline justify-between gap-4">
+        <h1 className="text-700 font-bold tracking-tight text-gray-1000">Set up your library</h1>
+        <span className="text-90 font-bold tabular-nums text-gray-700">
+          {done.filter(Boolean).length} of 4
+        </span>
+      </div>
+      <div className="mt-6 grid grid-cols-4 gap-1.5 border-b border-gray-200 pb-6">
+        {done.map((d, i) => (
+          <span
+            key={i}
+            className={cn(
+              'h-1 rounded-full',
+              d ? 'bg-positive-700' : i === current ? 'bg-accent-700' : 'bg-gray-300',
+            )}
+          />
+        ))}
       </div>
 
       {/* 1. Cloud storage. The real error text, not a euphemism — if something
@@ -99,43 +95,33 @@ export const SetupView: React.FC = () => {
       <Step
         index={1}
         title="Cloud storage"
-        description="Supabase"
-        done={isOnline && !error}
+        state={stateOf(0)}
+        status={
+          <span className={cn('flex items-center gap-1.5', isOnline ? 'text-positive-900' : 'text-notice-900')}>
+            <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-current" />
+            {isOnline ? (error ? 'Needs attention' : 'Connected') : 'Offline'}
+          </span>
+        }
       >
-        <Card className="space-y-4">
-          <SectionHeader
-            icon={isOnline ? <Cloud size={18} /> : <CloudOff size={18} />}
-            title={isOnline ? 'Connected' : 'Offline'}
-            description={
-              isOnline
-                ? 'Changes save as you make them.'
-                : 'Offline — changes are queued.'
-            }
-            iconClassName={
-              isOnline
-                ? 'bg-positive-700/16 text-positive-900'
-                : 'bg-notice-700/16 text-notice-900'
-            }
-          />
-
-          {error && (
-            <p className="rounded-md border border-negative-700/45 bg-negative-700/10 p-3 text-75 text-negative-900">
-              {error}
-            </p>
-          )}
-
+        {error ? (
+          <p className="rounded-md border border-negative-700/45 bg-negative-700/10 p-3 text-75 text-negative-900">
+            {error}
+          </p>
+        ) : null}
+        <div>
           <Button variant="secondary" onClick={refresh} disabled={loading}>
             <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
             <span>Retry</span>
           </Button>
-        </Card>
+        </div>
       </Step>
 
       {/* 2. Where search looks. The same card Settings shows, not a copy. */}
       <Step
         index={2}
         title="Game catalog"
-        description="Where search looks"
+        state={stateOf(1)}
+        status={done[1] ? (source === 'steam' ? 'Steam store' : 'RAWG key saved') : undefined}
       >
         <GameCatalogCard />
       </Step>
@@ -143,31 +129,23 @@ export const SetupView: React.FC = () => {
       <Step
         index={3}
         title="Connect Steam or PlayStation"
-        description="Keeps linked games up to date"
-        optional
-        done={linked}
+        state={stateOf(2)}
+        status={done[2] ? 'Linked' : 'Optional'}
       >
         <ConnectedAccounts />
       </Step>
 
-      <Step
-        index={4}
-        title="Add your first game"
-        description="Search, or add by hand"
-        done={games.length > 0}
-      >
-        <div className="flex flex-wrap gap-2">
-          <Button variant="accent" size="l" onClick={() => setIsQuickAddOpen(true)}>
+      <Step index={4} title="Add your first game" state={stateOf(3)} status={done[3] ? `${games.length} added` : undefined}>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant={addIsCurrent ? 'accent' : 'secondary'} size="l" onClick={() => setIsQuickAddOpen(true)}>
             <Plus size={16} />
             <span>Add game</span>
           </Button>
-          <Button variant="secondary" buttonStyle="outline" size="l" onClick={() => navigate('/library')}>
-            <ArrowRight size={16} />
-            <span>Skip to my library</span>
+          <Button buttonStyle="subtle" size="l" onClick={() => navigate('/library')}>
+            Skip to my library
           </Button>
         </div>
       </Step>
-
     </div>
   );
 };

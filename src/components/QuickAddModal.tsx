@@ -32,8 +32,7 @@ import { PlatformReadNote, progressPatch } from './PlatformReadNote';
 import { CoverArt } from './CoverArt';
 import { EditGameModal } from '../lib/lazyDialogs';
 import { GameDetailsFields, GameDetailsValues } from './GameDetailsFields';
-import { Button, Dialog, TextInput } from './ui';
-import { cn } from '../lib/cn';
+import { Button, Dialog, Segmented, TextInput } from './ui';
 import { PLAYING_COLLECTION_ID } from '../lib/collections';
 
 const EMPTY_GAME: GameDetailsValues = {
@@ -389,20 +388,16 @@ export const QuickAddModal: React.FC = () => {
         </>
       }
     >
-      <div className="mb-3 flex gap-1 rounded-sm bg-black/25 p-1 sm:mb-5">
-        {/* "Search games", not the catalogs it happens to be searching: which
-            database a title comes out of is a setting, not a choice being made
-            here, and naming both of them made the tab the longest label in the
-            dialog. The catalog in use is still named in the line above. */}
-        <TabButton active={tab === 'search'} onClick={() => setTab('search')}>
-          <Search size={15} />
-          Search games
-        </TabButton>
-        <TabButton active={tab === 'custom'} onClick={() => setTab('custom')}>
-          <Plus size={15} />
-          Enter details
-        </TabButton>
-      </div>
+      <Segmented
+        label="Find the game or enter it yourself"
+        className="mb-3 sm:mb-5"
+        value={tab}
+        onChange={setTab}
+        options={[
+          { value: 'search', label: 'Search' },
+          { value: 'custom', label: 'Custom' },
+        ]}
+      />
 
       {tab === 'search' ? (
         <div className="space-y-4">
@@ -586,20 +581,3 @@ const SearchEmptyState: React.FC<{
   );
 };
 
-const TabButton: React.FC<{
-  active: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}> = ({ active, onClick, children }) => (
-  <button
-    type="button"
-    onClick={onClick}
-    aria-pressed={active}
-    className={cn(
-      'flex flex-1 items-center justify-center gap-2 rounded-sm px-4 py-1.5 text-100 font-medium transition-colors sm:py-2',
-      active ? 'bg-accent-700 text-gray-1000' : 'text-gray-700 hover:bg-gray-200 hover:text-gray-900',
-    )}
-  >
-    {children}
-  </button>
-);
