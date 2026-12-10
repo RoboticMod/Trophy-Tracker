@@ -138,13 +138,17 @@ export const AppLayout: React.FC = () => {
   const tab = tabFor(location.pathname);
   const listParam = location.pathname === '/library' ? listFromParam(params.get('list')) : null;
   const noteId = location.pathname.match(/^\/notes\/([^/]+)/)?.[1] ?? null;
+  const gameId = location.pathname.match(/^\/library\/([^/]+)/)?.[1] ?? null;
+  const pageGame = gameId ? games.find((g) => g.id === gameId) : undefined;
 
-  /** Deeper than a tab: a note, a filtered list, Settings. Shows back. */
-  const deep = Boolean(noteId || listParam || UNTABBED_TITLES[location.pathname]);
+  /** Deeper than a tab: a note, a game, a filtered list, Settings. Shows back. */
+  const deep = Boolean(noteId || pageGame || listParam || UNTABBED_TITLES[location.pathname]);
 
   const pageTitle = noteId
     ? 'Notes'
-    : listParam
+    : pageGame
+      ? pageGame.title
+      : listParam
       ? listParam === 'unshelved'
         ? 'Unshelved'
         : collectionName(listParam, collections)
@@ -161,6 +165,8 @@ export const AppLayout: React.FC = () => {
 
   useEffect(() => {
     if (!follow) return;
+    // On a game's own page the move is shown in place.
+    if (/^\/library\/[^/]+/.test(followContext.current.pathname)) return;
     const timer = window.setTimeout(() => {
       const { games: library, pathname, search, navigate: go } = followContext.current;
       if (document.querySelector(`[data-game-id="${CSS.escape(follow.gameId)}"]`)) return;

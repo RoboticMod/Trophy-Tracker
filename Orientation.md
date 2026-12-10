@@ -24,7 +24,8 @@ Four fixed tabs: **Home · Notes · Library · Stats** ([`lib/navigation.ts`](sr
 |---|---|---|
 | `/` | `pages/DashboardView.tsx` | Home: Pinned notes, Now playing rows, Recent feed (trophies, goals, 100%, beaten) |
 | `/notes`, `/notes/:id` | `pages/NotesView.tsx` | Notes list and the note editor; `/notes/new?game=&folder=` makes one |
-| `/library?list=` | `pages/LibraryView.tsx` | Every game; `list` = `playing·backlog·beaten·complete·unshelved·<folder id>` |
+| `/library`, `/library/:gameId` | `pages/LibraryView.tsx` → `LibraryBrowser` | Every game as rows + the game page (`GamePage`); from 1280 side by side |
+| `/library?list=` | `pages/LibraryView.tsx` | A shelf or folder; `list` = `playing·backlog·beaten·complete·unshelved·<folder id>` |
 | `/stats` | `pages/StatsView.tsx` | Period (`stats-period`), four tiles, four bar sections (`statsOrder`) |
 | `/settings` | `pages/SettingsView.tsx` | From the account menu; `?section=<id>` opens one group |
 | `/setup` | `pages/SetupView.tsx` | Where a brand-new account lands |
@@ -138,17 +139,18 @@ goal counters, spoilers). Folder dots are never gold.
   the four tabs; **Lists** (the shelves, 100% in gold); **Folders** (colour
   dots). Account menu, bell and sync at the foot. No counts.
 - **Below 1024: the phone layout.** 60px header (22px title): back on deeper pages (a note,
-  a filtered list, Settings) + title, the page's slot (`PhoneHeaderAction`), the
+  a game, a filtered list, Settings) + title, the page's slot (`PhoneHeaderAction`), the
   account avatar (Sync now, Settings, Log out) and **+**. 60px bottom bar, the
   four tabs. On a note the bar is replaced by its block bar.
-- **Pages that lay out their own panes** claim `useMainFlush()` (Notes from
-  1280): main drops its padding and scroll, each pane scrolls itself.
+- **Pages that lay out their own panes** claim `useMainFlush()` (Notes and
+  Library on a desktop): main drops its padding and scroll, each pane scrolls itself.
   `useMainFill` is the older claim for Library's platform columns.
 - **Scroll is per history entry** (`location.key`): restored on POP, top on push.
-- **Every `Dialog` is a bottom sheet on a phone** and portals to `<body>`. Game
-  details: a sheet below 1024, then `Dialog size="split"`; its right column has
-  **Your goals** ([`GameGoals`](src/components/notes/GameGoals.tsx)). **The edit
-  dialog is the only way to edit a game.**
+- **Every `Dialog` is a bottom sheet on a phone** and portals to `<body>`.
+- **Game page** ([`GamePage`](src/components/GamePage.tsx)): banner, chips
+  (`GameChips`), trophies, **Your goals** ([`GameGoals`](src/components/notes/GameGoals.tsx)),
+  notes about this game alone, linked notes, delete. Cards, search and
+  `goToGame` all open `/library/:id`. **The edit dialog is the only way to edit a game.**
 - **Folders** are created from + and edited from Library (`FolderEditDialog`:
   name, colour, delete — games and notes stay).
 
@@ -230,7 +232,7 @@ A library runs to 150 cards, so anything per card is paid 150 times.
   conditional upsert would make it one.
 - `deleteCollection` writes once per affected game and note.
 - **Phase 4** (see `CLAUDE_CODE_HANDOFF.md`): 0.27.0 built the shared pieces,
-  Home and Stats. Library + game page (0.28), list pages (0.29) and Settings /
+  Home and Stats; 0.28.0 Library and the game page. List pages (0.29) and Settings /
   sign-in / dialogs (0.30) are not built. Stats' Earned ignores the period.
 - **Mixed line endings**: CRLF in `App.tsx`, `db.ts`, `types.ts`, several
   `ui/` files, `package-lock.json`, the edge function, `schema.sql`. Keep each

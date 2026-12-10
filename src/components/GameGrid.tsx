@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { AnimatePresence } from 'motion/react';
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import { Platform, PLATFORM_IDS, UserGame } from '../types';
@@ -39,6 +40,8 @@ export const GameList: React.FC<GameListProps> = ({
   // it — so a card only re-renders when its own game or its own slice of this
   // changes. See GameCard's props.
   const { collections, profile, added, follow, celebration, celebrationPlayed } = useGame();
+  const navigate = useNavigate();
+  const openGame = useCallback((id: string) => navigate(`/library/${id}`), [navigate]);
 
   return (
     <div className={columns === 'half' ? 'grid-cards-half' : 'grid-cards'}>
@@ -56,6 +59,7 @@ export const GameList: React.FC<GameListProps> = ({
             followToken={follow?.gameId === game.id ? follow.token : null}
             celebrationToken={celebration?.gameId === game.id ? celebration.token : null}
             celebrationPlayed={celebrationPlayed}
+            onOpen={openGame}
           />
         ))}
       </AnimatePresence>

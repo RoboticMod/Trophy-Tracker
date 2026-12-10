@@ -153,6 +153,17 @@ export const PERMANENT_SELECTED_CLASS: Record<PermanentCollectionId, string> = {
 };
 
 /**
+ * A shelf as a flat chip (game page, folder rows): tinted fill, shelf ink, no
+ * border. Gold only for 100%.
+ */
+export const PERMANENT_CHIP_CLASS: Record<PermanentCollectionId, string> = {
+  [PLAYING_COLLECTION_ID]: 'bg-accent-200 text-accent-900',
+  [BACKLOG_COLLECTION_ID]: 'bg-gray-200 text-gray-800',
+  [BEATEN_COLLECTION_ID]: 'bg-positive-100 text-positive-900',
+  [COMPLETE_COLLECTION_ID]: 'bg-trophy-100 text-trophy-900',
+};
+
+/**
  * Text colour for a shelf chip sitting on cover art, where the scrim already
  * supplies the background and only the ink needs to carry the shelf.
  */

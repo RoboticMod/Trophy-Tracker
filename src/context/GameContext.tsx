@@ -7,6 +7,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { CELEBRATION_WINDOW_MS } from '../components/Celebration';
 
 import {
@@ -315,14 +316,15 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const dismissAdded = useCallback(() => setAdded(null), []);
   const dismissMoved = useCallback(() => setMoved(null), []);
 
-  /** The "go to game" the announcement offers: put the dialog away, then go. */
+  /** Opens a game's page, putting away any announcement first. */
+  const navigate = useNavigate();
   const goToGame = useCallback(
     (gameId: string) => {
       setAdded(null);
       setMoved(null);
-      followGame(gameId);
+      navigate(`/library/${gameId}`);
     },
-    [followGame],
+    [navigate],
   );
 
   const clearCelebrationTimers = () => {

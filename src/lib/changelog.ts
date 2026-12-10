@@ -21,6 +21,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.28.0',
+    date: '2026-12-11',
+    title: 'Library list and game pages',
+    changes: [
+      'Library is a list of every game: filter by name, pick All, Playing, Backlog, Beaten or 100%, and sort or filter by platform and rating from the button beside the title.',
+      'Every game has its own page: its art, shelf, platform, hours and folders, then its trophies, your goals, its notes and the notes it shares with other games.',
+      'From 1280px wide the list and the game page sit side by side. On a phone, a game opens as its own page with Store details and Edit in the header.',
+      'Tapping a game card, a search result or "Go to game" opens its page. The old game details window is gone.',
+    ],
+  },
+  {
     version: '0.27.0',
     date: '2026-12-11',
     title: 'New Home and Stats',

@@ -1,4 +1,4 @@
-import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useEffect, useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import { Clock } from 'lucide-react';
 import { Collection, HighlightStyle, UserGame } from '../types';
@@ -13,7 +13,6 @@ import {
 import { CoverArt } from './CoverArt';
 import { PlatformIcon } from './PlatformIcon';
 import { TrophyBadge, awardNoun, awardProgressLabel } from './TrophyBadge';
-import { EditGameModal, GameInfoModal, GamePersonalModal } from '../lib/lazyDialogs';
 import { Celebration } from './Celebration';
 import { Meter, OverlayBadge } from './ui';
 import { RatingChip } from './RatingChip';
@@ -85,6 +84,8 @@ interface GameCardProps {
   /** This game's waiting celebration, if it has one. */
   celebrationToken: number | null;
   celebrationPlayed: (token: number) => void;
+  /** Opens the game's page. Passed from the list, so a card reads no router state. */
+  onOpen: (gameId: string) => void;
   /** Rendered below the progress row, for actions specific to one view. */
   action?: React.ReactNode;
   /** Drops the platform chip where a surrounding heading already states it. */
@@ -103,31 +104,8 @@ const GameCardImpl: React.FC<GameCardProps> = ({
   followToken,
   celebrationToken,
   celebrationPlayed,
+  onOpen,
 }) => {
-  const [isEditOpen, setIsEditOpen] = useState(false);
-  const [isInfoOpen, setIsInfoOpen] = useState(false);
-  /**
-   * Your own record of the game, which a card opens at every width — a sheet
-   * below 1024, a two-column dialog above it. The store page's window is a
-   * button inside it.
-   */
-  const [isPersonalOpen, setIsPersonalOpen] = useState(false);
-
-  /**
-   * Which of the three windows have ever been opened from this card.
-   *
-   * A window is mounted the first time it is asked for, and not before: a
-   * library of 150 cards used to keep 450 closed dialogs mounted — each with
-   * its own state, effects and listeners — and re-render every one of them on
-   * each sync write. Kept mounted once opened, so a closing window still plays
-   * its exit rather than vanishing. Monotonic, so noting it during render is
-   * safe: the flag only ever turns on, in the same render that opens it.
-   */
-  const opened = useRef({ edit: false, info: false, personal: false });
-  if (isEditOpen) opened.current.edit = true;
-  if (isInfoOpen) opened.current.info = true;
-  if (isPersonalOpen) opened.current.personal = true;
-
   const [cardRef, onScreen] = useInView<HTMLDivElement>(0.5);
 
   /** The follow this card is currently ringed for, so a repeat re-lights it. */
@@ -288,7 +266,7 @@ const GameCardImpl: React.FC<GameCardProps> = ({
           : 'border-accent-700/30 bg-gray-100/72 bg-gradient-to-b from-accent-700/16 to-accent-700/8 hover:border-accent-700/60'
       : 'border-gray-300/80 bg-gray-100/72 hover:border-gray-400';
 
-  const openDetails = () => setIsPersonalOpen(true);
+  const openDetails = () => onOpen(game.id);
 
   /** Everything a card owns besides what it draws: rings, bursts, dialogs. */
   const extras = (
@@ -301,37 +279,6 @@ const GameCardImpl: React.FC<GameCardProps> = ({
 
       {burst !== null && <Celebration key={burst} platform={game.platform} />}
 
-      {/* Each window's code is prefetched while the app is idle; on the rare
-          first tap before that, it simply arrives a moment later. */}
-      {opened.current.edit ? (
-        <EditGameModal game={game} isOpen={isEditOpen} onClose={() => setIsEditOpen(false)} />
-      ) : null}
-
-      {opened.current.personal ? (
-      <GamePersonalModal
-        game={game}
-        isOpen={isPersonalOpen}
-        onClose={() => setIsPersonalOpen(false)}
-        // One closes as the other opens. Two dialogs up at once would be safe
-        // now that the scroll lock is counted, but a stack of them is not what
-        // stepping from your record to the store page is — it is the same move
-        // sideways that Edit makes.
-        onOpenStore={() => {
-          setIsPersonalOpen(false);
-          setIsInfoOpen(true);
-        }}
-        onEdit={() => setIsEditOpen(true)}
-      />
-      ) : null}
-
-      {opened.current.info ? (
-        <GameInfoModal
-          game={game}
-          isOpen={isInfoOpen}
-          onClose={() => setIsInfoOpen(false)}
-          onEdit={() => setIsEditOpen(true)}
-        />
-      ) : null}
     </>
   );
 

@@ -1,7 +1,7 @@
 import { preloadable } from './preloadable';
 
 /**
- * The windows a game opens — your record, the store page, the edit form — and
+ * The windows a game opens — the store page and the edit form — and
  * the add dialog, as chunks of their own.
  *
  * None of them is on screen when a page first paints, and together they are
@@ -11,25 +11,20 @@ import { preloadable } from './preloadable';
  */
 const edit = preloadable(() => import('../components/EditGameModal').then((m) => m.EditGameModal));
 const info = preloadable(() => import('../components/GameInfoModal').then((m) => m.GameInfoModal));
-const personal = preloadable(() =>
-  import('../components/GamePersonalModal').then((m) => m.GamePersonalModal),
-);
 const quickAdd = preloadable(() => import('../components/QuickAddModal').then((m) => m.QuickAddModal));
 
 export const EditGameModal = edit.Component;
 export const GameInfoModal = info.Component;
-export const GamePersonalModal = personal.Component;
 export const QuickAddModal = quickAdd.Component;
 
 let prefetched = false;
 
-/** Warms the four chunks after the first idle moment. Safe to call repeatedly. */
+/** Warms the three chunks after the first idle moment. Safe to call repeatedly. */
 export function prefetchDialogs() {
   if (prefetched || typeof window === 'undefined') return;
   prefetched = true;
 
   const warm = () => {
-    void personal.preload();
     void edit.preload();
     void info.preload();
     void quickAdd.preload();

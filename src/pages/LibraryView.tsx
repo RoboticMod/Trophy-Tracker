@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
+import { LibraryBrowser } from '../components/LibraryBrowser';
 import { Gamepad2, Plus, Search, ListFilter, Loader2, Pencil } from 'lucide-react';
 import { useGame } from '../context/GameContext';
 import { GameGrid } from '../components/GameGrid';
@@ -83,6 +84,14 @@ const SHELF_CHIPS = [
  * 768 and 1279 neither could be started at all.
  */
 export const LibraryView: React.FC = () => {
+  const { gameId } = useParams();
+  const [params] = useSearchParams();
+  // A shelf or folder in the URL is its own list page; otherwise every game.
+  if (params.get('list') && !gameId) return <ListView />;
+  return <LibraryBrowser gameId={gameId} />;
+};
+
+const ListView: React.FC = () => {
   const {
     games,
     collections,

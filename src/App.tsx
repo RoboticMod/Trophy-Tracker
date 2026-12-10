@@ -97,6 +97,7 @@ function AuthenticatedApp() {
           <Route path="/" element={<AppLayout />}>
             <Route index element={<DashboardView />} />
             <Route path="library" element={<LibraryView />} />
+            <Route path="library/:gameId" element={<LibraryView />} />
             <Route path="notes" element={<NotesView />} />
             <Route path="notes/:noteId" element={<NotesView />} />
             <Route path="stats" element={<StatsView />} />
