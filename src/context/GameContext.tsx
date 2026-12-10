@@ -12,7 +12,6 @@ import { CELEBRATION_WINDOW_MS } from '../components/Celebration';
 
 import {
   Collection,
-  Platform,
   PlatformAccounts,
   SidebarConfig,
   UserGame,
@@ -26,6 +25,7 @@ import {
   withPermanentColors,
 } from '../lib/constants';
 import {
+  BEATEN_COLLECTION_ID,
   COMPLETE_COLLECTION_ID,
   PLAYING_COLLECTION_ID,
   fileInPermanent,
@@ -36,7 +36,6 @@ import {
 import { isPerfect } from '../lib/completion';
 import { normalizeRating } from '../lib/rating';
 import { preloadAwardSounds } from '../lib/sound';
-import { usePersistentState } from '../lib/usePersistentState';
 import { useAuth } from './AuthContext';
 import * as db from '../lib/db';
 import {
@@ -50,9 +49,6 @@ import {
   writeSnapshot,
 } from '../lib/localCache';
 import { Note, byRecent, isNoteDone, newId as newNoteId } from '../lib/notes';
-
-/** How long a new game stays flagged for its card to scroll itself into view. */
-const FOLLOW_GAME_MS = 4000;
 
 export const DEFAULT_SIDEBAR_CONFIG: SidebarConfig = {};
 
@@ -96,8 +92,6 @@ interface GameContextType {
    */
   getGames: () => UserGame[];
 
-  activePlatformFilter: Platform | 'all';
-  setActivePlatformFilter: (platform: Platform | 'all') => void;
   isQuickAddOpen: boolean;
   setIsQuickAddOpen: (open: boolean) => void;
 
@@ -177,12 +171,6 @@ interface GameContextType {
    * scrolls its card into view.
    */
   goToGame: (gameId: string) => void;
-  /**
-   * A game to bring on screen: asked for by name, or re-filed by a move to
-   * another shelf. The token makes flagging the same game twice a fresh event —
-   * without it, a game moved twice over would only ever be followed once.
-   */
-  follow: { gameId: string; token: number } | null;
 }
 
 /** How a caller describes a write, where the difference changes what is said. */
@@ -226,10 +214,6 @@ const newId = () =>
     ? crypto.randomUUID()
     : `id-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 
-/** Guards for the filters below, which survive a reload in localStorage. */
-const isPlatformFilter = (value: unknown): value is Platform | 'all' =>
-  value === 'all' || value === 'steam' || value === 'ps5';
-
 export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user } = useAuth();
   const userId = user?.id ?? null;
@@ -265,14 +249,6 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [pendingWrites, setPendingWrites] = useState(0);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
 
-  // Persisted rather than plain state: these describe how you like the library
-  // laid out, and re-picking them after every reload was busywork — the same
-  // reasoning the sort and rating filters already follow.
-  const [activePlatformFilter, setActivePlatformFilter] = usePersistentState<Platform | 'all'>(
-    'library-platform',
-    'all',
-    isPlatformFilter,
-  );
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
 
   // Latest state, so queue flushes and cache writes never close over stale data.
@@ -291,28 +267,6 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     collectionId: string;
     token: number;
   } | null>(null);
-  const [follow, setFollow] = useState<{ gameId: string; token: number } | null>(null);
-  const followTimer = useRef<number | null>(null);
-
-  useEffect(
-    () => () => {
-      if (followTimer.current !== null) window.clearTimeout(followTimer.current);
-    },
-    [],
-  );
-
-  /**
-   * Marks a game for its card to bring itself on screen. Used when a change
-   * moves a game somewhere the eye was not already looking — promoted out of
-   * the backlog into another section entirely — and when it is asked for by
-   * name, from the dialog that announces a game just added.
-   */
-  const followGame = useCallback((gameId: string) => {
-    setFollow({ gameId, token: Date.now() });
-    if (followTimer.current !== null) window.clearTimeout(followTimer.current);
-    followTimer.current = window.setTimeout(() => setFollow(null), FOLLOW_GAME_MS);
-  }, []);
-
   const dismissAdded = useCallback(() => setAdded(null), []);
   const dismissMoved = useCallback(() => setMoved(null), []);
 
@@ -738,18 +692,18 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // Unlocking the last one counts even when nothing else changes.
       const celebrate = !wasPerfect && nowPerfect;
 
-      // Moving shelf re-files a game: out of the backlog, into another section,
-      // sometimes off the current view entirely. Follow it so the move is
-      // something you watch rather than something you go looking for.
       const shelfAfter = permanentOf(merged.collections);
-      if (shelfAfter !== shelfBefore) {
-        followGame(id);
 
-        // Moved by the app rather than by you: say so, the same way adding a
-        // game does, rather than letting it change shelf behind your back.
-        if (refiled && shelfAfter) {
-          setMoved({ gameId: id, collectionId: shelfAfter, token: Date.now() });
-        }
+      // Filing a game onto Beaten dates it, so the Beaten shelf has a date to
+      // show and sort by. Only ever sets one: clearing follows the 100% rules.
+      if (shelfAfter === BEATEN_COLLECTION_ID && shelfBefore !== BEATEN_COLLECTION_ID && !merged.completedAt) {
+        merged.completedAt = merged.updatedAt;
+      }
+
+      // Moved by the app rather than by you: say so, the same way adding a
+      // game does, rather than letting it change shelf behind your back.
+      if (shelfAfter !== shelfBefore && refiled && shelfAfter) {
+        setMoved({ gameId: id, collectionId: shelfAfter, token: Date.now() });
       }
 
       // The ref as well as state, so a second write to this game before the
@@ -759,7 +713,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       void push({ kind: 'game', op: 'upsert', game: merged });
       if (celebrate) triggerCelebration(id);
     },
-    [push, triggerCelebration, followGame],
+    [push, triggerCelebration],
   );
 
   const deleteGame = useCallback(
@@ -1100,8 +1054,6 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       lastSyncedAt,
       refresh,
       getGames,
-      activePlatformFilter,
-      setActivePlatformFilter,
       isQuickAddOpen,
       setIsQuickAddOpen,
       addGame,
@@ -1121,7 +1073,6 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       moved,
       dismissMoved,
       goToGame,
-      follow,
     }),
     [
       games,
@@ -1139,8 +1090,6 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       lastSyncedAt,
       refresh,
       getGames,
-      activePlatformFilter,
-      setActivePlatformFilter,
       isQuickAddOpen,
       addGame,
       updateGame,
@@ -1159,7 +1108,6 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       moved,
       dismissMoved,
       goToGame,
-      follow,
     ],
   );
 

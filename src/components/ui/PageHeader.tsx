@@ -2,6 +2,15 @@ import React from 'react';
 import { cn } from '../../lib/cn';
 import { useIsPhone } from '../../lib/useMediaQuery';
 
+export type PageIconTone = 'neutral' | 'accent' | 'positive' | 'trophy';
+
+const ICON_TONE: Record<PageIconTone, string> = {
+  neutral: 'bg-gray-200 text-gray-800',
+  accent: 'bg-accent-200 text-accent-900',
+  positive: 'bg-positive-100 text-positive-900',
+  trophy: 'bg-trophy-100 text-trophy-900',
+};
+
 /**
  * The title block every library page opens with.
  *
@@ -36,6 +45,9 @@ export const PageHeader: React.FC<{
   action?: React.ReactNode;
   /** A 36px tile before the title (list pages). */
   icon?: React.ReactNode;
+  /** The icon tile's tint: a shelf's colour. A folder passes `iconColor` instead. */
+  iconTone?: PageIconTone;
+  iconColor?: string;
   /** A figure after the title, in grey. */
   count?: React.ReactNode;
   className?: string;
@@ -45,6 +57,8 @@ export const PageHeader: React.FC<{
   subtitle,
   action,
   icon,
+  iconTone = 'neutral',
+  iconColor,
   count,
   className,
 }) => {
@@ -79,7 +93,17 @@ export const PageHeader: React.FC<{
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-center gap-3">
             {icon ? (
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-gray-200">
+              <span
+                className={cn(
+                  'flex h-9 w-9 shrink-0 items-center justify-center rounded-control',
+                  iconColor ? '' : ICON_TONE[iconTone],
+                )}
+                style={
+                  iconColor
+                    ? { color: iconColor, backgroundColor: `color-mix(in srgb, ${iconColor} 16%, transparent)` }
+                    : undefined
+                }
+              >
                 {icon}
               </span>
             ) : null}

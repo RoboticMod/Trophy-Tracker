@@ -18,6 +18,7 @@ export type GameSortOption =
   | 'unlocked-desc'
   | 'completed-desc'
   | 'completed-asc'
+  | 'added-desc'
   | 'title-asc';
 
 /**
@@ -28,13 +29,14 @@ export type GameSortOption =
  * runs both ways, so only it says which.
  */
 export const SORT_LABELS: Record<GameSortOption, string> = {
-  recent: 'Recent',
+  recent: 'Last played',
   'achievement-rating-desc': 'Rating',
   'hours-desc': 'Playtime',
   'completion-desc': 'Completion',
   'unlocked-desc': 'Unlocks',
   'completed-desc': 'Newest done',
   'completed-asc': 'Oldest done',
+  'added-desc': 'Recently added',
   'title-asc': 'Title A–Z',
 };
 
@@ -85,23 +87,12 @@ export function compareGames(a: UserGame, b: UserGame, sortBy: GameSortOption): 
       return byCompletionDate(a, b, true);
     case 'completed-asc':
       return byCompletionDate(a, b, false);
+    case 'added-desc':
+      return new Date(b.addedAt || 0).getTime() - new Date(a.addedAt || 0).getTime();
     case 'title-asc':
       return a.title.localeCompare(b.title);
     case 'recent':
     default:
       return lastTouched(b) - lastTouched(a);
   }
-}
-
-/**
- * Best first: the game's own score — the one on the corner of its card — then
- * the award-list score to break a tie, then the title. Unrated games go last,
- * which is where a zero puts them. What a list's preview covers are chosen by.
- */
-export function byRating(a: UserGame, b: UserGame): number {
-  return (
-    (b.rating || 0) - (a.rating || 0) ||
-    (b.achievementRating || 0) - (a.achievementRating || 0) ||
-    a.title.localeCompare(b.title)
-  );
 }

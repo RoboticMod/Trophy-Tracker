@@ -25,7 +25,7 @@ Four fixed tabs: **Home · Notes · Library · Stats** ([`lib/navigation.ts`](sr
 | `/` | `pages/DashboardView.tsx` | Home: Pinned notes, Now playing rows, Recent feed (trophies, goals, 100%, beaten) |
 | `/notes`, `/notes/:id` | `pages/NotesView.tsx` | Notes list and the note editor; `/notes/new?game=&folder=` makes one |
 | `/library`, `/library/:gameId` | `pages/LibraryView.tsx` → `LibraryBrowser` | Every game as rows + the game page (`GamePage`); from 1280 side by side |
-| `/library?list=` | `pages/LibraryView.tsx` | A shelf or folder; `list` = `playing·backlog·beaten·complete·unshelved·<folder id>` |
+| `/library?list=` | `pages/ListView.tsx` | Its own page per list: Playing cards, Backlog table, Beaten/100% cover shelf, folder (notes, then game rows), Unshelved rows |
 | `/stats` | `pages/StatsView.tsx` | Period (`stats-period`), four tiles, four bar sections (`statsOrder`) |
 | `/settings` | `pages/SettingsView.tsx` | From the account menu; `?section=<id>` opens one group |
 | `/setup` | `pages/SetupView.tsx` | Where a brand-new account lands |
@@ -144,7 +144,6 @@ goal counters, spoilers). Folder dots are never gold.
   four tabs. On a note the bar is replaced by its block bar.
 - **Pages that lay out their own panes** claim `useMainFlush()` (Notes and
   Library on a desktop): main drops its padding and scroll, each pane scrolls itself.
-  `useMainFill` is the older claim for Library's platform columns.
 - **Scroll is per history entry** (`location.key`): restored on POP, top on push.
 - **Every `Dialog` is a bottom sheet on a phone** and portals to `<body>`.
 - **Game page** ([`GamePage`](src/components/GamePage.tsx)): banner, chips
@@ -179,12 +178,13 @@ goal counters, spoilers). Folder dots are never gold.
 **Copy is a few words, or none** — kept only for an error, what a destructive
 action costs, or something you must do.
 
-- **One card, 16:9 at every width** (`GameCard`): score top left, title on the
-  art, then count, percentage, meter, and on a wide card playtime and one
-  folder chip plus `+n`.
-- **100% treatment, wherever a finished game appears**: a still
-  `trophy-700/55` border, `trophy-glow`, `trophy-spot`, the foil `trophy-sweep`.
-- **`grid-cards`**: 2 on a phone, 3 from 600, then 248px tracks — always cards.
+- **Every game opens its page** (`/library/:id`): list rows, cards and covers
+  are a stretched `NavLink` over the item, controls inside sit above it (`z-10`).
+- **100% reads gold**: gold count, gold "100%", the award at full colour. The
+  foil (`trophy-glow`, `trophy-spot`, `trophy-sweep`) is left only in the
+  added / moved dialogs and notifications.
+- **Beaten has a date**: filing a game onto Beaten sets `completedAt` when it
+  has none (`updateGame`); clearing follows the 100% rules only.
   Desktop main padding is 40px 48px 64px (`page-container`).
 - **Sort lives in `SortControl`** — a phone-header icon, a `PageHeader` pill
   from 768.
@@ -201,17 +201,16 @@ action costs, or something you must do.
 
 ### Performance rules
 
-A library runs to 150 cards, so anything per card is paid 150 times.
+A library runs to 150 games, so anything per row is paid 150 times.
 
-- **Cards do not read the game context.** `GameList` reads it once and passes
-  each memoised `GameCard` its slice.
+- **Rows and cards do not read the game context.** A page reads it once (goal
+  counts in one pass, `useGoalTally`) and passes each item its slice.
 - **Notes live in `useNotes()`**, not `useGame()`: a keystroke must not reach
   library readers. Search builds its note index only while there is a query.
 - **Windows mount on first open** via [`lib/lazyDialogs.tsx`](src/lib/lazyDialogs.tsx);
   pages via `preloadable` in `App.tsx`, both prefetched on idle. Not `React.lazy`.
-- **No `layout` animation, no per-card blur or big shadow.** Cards sit in a
-  `card-shell` (`content-visibility: auto`). No backdrop blur over scrolling
-  content.
+- **No `layout` animation, no per-card blur or big shadow.** No backdrop blur
+  over scrolling content.
 - YouTube embeds load nothing but a thumbnail until pressed.
 
 ### Retired (0.24–0.26)
@@ -232,8 +231,8 @@ A library runs to 150 cards, so anything per card is paid 150 times.
   conditional upsert would make it one.
 - `deleteCollection` writes once per affected game and note.
 - **Phase 4** (see `CLAUDE_CODE_HANDOFF.md`): 0.27.0 built the shared pieces,
-  Home and Stats; 0.28.0 Library and the game page. List pages (0.29) and Settings /
-  sign-in / dialogs (0.30) are not built. Stats' Earned ignores the period.
+  Home and Stats; 0.28.0 Library and the game page; 0.29.0 the list pages.
+  Settings / sign-in / dialogs (0.30) are not built. Stats' Earned ignores the period.
 - **Mixed line endings**: CRLF in `App.tsx`, `db.ts`, `types.ts`, several
   `ui/` files, `package-lock.json`, the edge function, `schema.sql`. Keep each
   file's own.

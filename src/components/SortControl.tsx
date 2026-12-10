@@ -19,14 +19,20 @@ export function SortControl<T extends GameSortOption>({
   value,
   onChange,
   options,
+  labels,
 }: {
   id: string;
   value: T;
   onChange: (value: T) => void;
   options: readonly T[];
+  /** A page's own word for a sort, where the shared one reads wrong there. */
+  labels?: Partial<Record<T, string>>;
 }) {
   const phone = useIsPhone();
-  const choices = options.map((option) => ({ value: option, label: SORT_LABELS[option] }));
+  const choices = options.map((option) => ({
+    value: option,
+    label: labels?.[option] ?? SORT_LABELS[option],
+  }));
 
   if (phone) {
     return (
@@ -52,7 +58,7 @@ export function SortControl<T extends GameSortOption>({
       onChange={onChange}
       options={choices}
       leading={<ArrowUpDown size={15} className="text-accent-900" />}
-      className="w-40"
+      className="w-46"
     />
   );
 }

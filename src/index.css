@@ -287,149 +287,6 @@
     0 0 26px -7px color-mix(in srgb, var(--glow, var(--color-accent-700)) 32%, transparent);
 }
 
-/* Card grids size intrinsically so column count scales continuously with the
-   viewport instead of stepping at three hand-picked breakpoints. */
-/* From 1024 the track is the only rule: columns fall out of the width rather
-   than being counted per breakpoint. 248px gives five at 1440 (259px cards) and
-   four at 1194; the container caps at 1440, so nothing past that ever gets a
-   sixth. Between 768 and 1023 the same track would leave two, so a tablet is
-   told three outright. */
-@utility grid-cards {
-  display: grid;
-  gap: --spacing(4);
-  /* Stretched, so every card in a row is the same height. */
-  align-items: stretch;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15.5rem), 1fr));
-
-  /* Two across on a phone. One card per row turns a library into a scroll,
-     and the card survives half a 375px screen — it only has to give up some
-     padding and a type step to do it. */
-  @media (width < 48rem) {
-    gap: --spacing(3);
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  /* A large phone or a small tablet held upright keeps the phone's chrome but
-     has the width for one more. */
-  @media (37.5rem <= width < 64rem) {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-/* The same cards in half the width: one platform's column when two sit side
-   by side. The page's tablet rule of three across would leave a card a third
-   of a half, so this is the track alone at every width — one card a column on
-   a tablet, two from a laptop up. */
-@utility grid-cards-half {
-  display: grid;
-  gap: --spacing(4);
-  align-items: stretch;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 13.5rem), 1fr));
-}
-
-/* A page held to the window's height (see mainFill.ts): main, the content
-   column inside it and the page itself become one flex column down to the
-   platform columns, which take the height that is left. Main keeps its own
-   scroll only as a fallback — where the page's header is so tall that the
-   columns would drop below their minimum, rather than cutting anything off. */
-@media (width >= 48rem) {
-  main[data-fill] {
-    display: flex;
-    flex-direction: column;
-  }
-
-  main[data-fill] > div,
-  main[data-fill] > div > :last-child {
-    display: flex;
-    flex: 1 1 0;
-    flex-direction: column;
-    width: 100%;
-    min-height: 0;
-  }
-
-  /* Everything above the columns keeps its own height. As flex items they
-     would otherwise give up height to make room — a gauge card or a header
-     squeezed flat — before the columns gave up any. */
-  main[data-fill] > div > :not(:last-child),
-  main[data-fill] > div > :last-child > * {
-    flex-shrink: 0;
-  }
-
-  /* The page's own bottom padding goes: main's is room enough under the
-     columns, and both together left a band of nothing below them. */
-  main[data-fill] > div > :last-child {
-    padding-bottom: 0;
-  }
-
-  main[data-fill] > div > :last-child > [data-fill-grid] {
-    display: flex;
-    flex: 1 1 0;
-    flex-direction: column;
-    min-height: 20rem;
-
-    & > * {
-      flex: 1 1 auto;
-      min-height: 0;
-    }
-  }
-}
-
-/* A game card's outer box. Off screen, the browser skips its layout, paint and
-   animations altogether (`content-visibility: auto`) — most of a library, most
-   of the time. The padding, taken back by the margin, is room for everything
-   drawn just outside the card, since the containment clips at the padding box:
-   the gold rim, the glow round a playing card, and the 3px the card rises on
-   hover. With a single pixel, the lift pushed the card's top edge out of its
-   own box and the top was sliced off flat, as if it had slid under the
-   heading above. The shell lets pointers through, so where two padded boxes
-   overlap across a narrow gap neither steals the other's clicks. The intrinsic
-   size is a first guess until the card has been
-   rendered once, after which the browser remembers the real one. */
-@utility card-shell {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 150px;
-  padding: 10px;
-  margin: -10px;
-  pointer-events: none;
-
-  & > * {
-    pointer-events: auto;
-  }
-
-  @media (width >= 48rem) {
-    contain-intrinsic-size: auto 240px;
-  }
-}
-
-/* The same box with its containment lifted, while a burst or a ring spills. */
-@utility card-shell-open {
-  padding: 10px;
-  margin: -10px;
-  pointer-events: none;
-
-  & > * {
-    pointer-events: auto;
-  }
-}
-
-/* A card arriving: a short rise and fade on the compositor. `backwards`, not
-   `both`: holding the end frame would pin the transform and cancel the hover
-   lift for ever after. */
-@keyframes card-enter {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-  }
-}
-
-@utility card-enter {
-  animation: card-enter 0.4s cubic-bezier(0.22, 1, 0.36, 1) backwards;
-
-  @media (prefers-reduced-motion: reduce) {
-    animation: none;
-  }
-}
-
 /* The content column from md up: 1440 wide including its gutters, centred.
    Past 1440 the gutters grow and the layout does not. The top bar's contents
    sit in the same box, which is what lines the lockup up with the first card. */
@@ -678,33 +535,6 @@
   }
 }
 
-/* ---------------------------------------------------------------------------
-   The card you were sent to
-
-   A scroll that lands is still only a scroll: the grid looks the same
-   afterwards, and the game it went to is somewhere in the middle of it. This
-   rings that card for a couple of seconds so the eye has somewhere to go, then
-   takes the ring away again — a marker, not a state.
-
-   Drawn as its own child of the card, like the gold ring, because a card paints
-   its own background before any child and because the card's own box-shadow is
-   already carrying its status.
---------------------------------------------------------------------------- */
-@keyframes found-ring {
-  0% {
-    opacity: 0;
-  }
-  10% {
-    opacity: 1;
-  }
-  65% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-  }
-}
-
 /* The rating slider, given a thumb of a size this app actually knows.
 
    Without one the browser picks, and the fill underneath — which is painted as
@@ -752,23 +582,6 @@
 
   &::-moz-range-track {
     background: transparent;
-  }
-}
-
-@utility found-ring {
-  position: absolute;
-  inset: -1px;
-  border-radius: inherit;
-  pointer-events: none;
-  box-shadow:
-    0 0 0 2px color-mix(in srgb, var(--color-accent-700) 75%, transparent),
-    0 0 28px -4px color-mix(in srgb, var(--color-accent-700) 65%, transparent);
-  animation: found-ring 2200ms ease-out forwards;
-
-  /* Still marked, just not faded in and out — finding the card is the point,
-     and the component takes the ring away on a timer either way. */
-  @media (prefers-reduced-motion: reduce) {
-    animation: none;
   }
 }
 

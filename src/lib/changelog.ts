@@ -21,6 +21,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.29.0',
+    date: '2026-12-11',
+    title: 'New list pages',
+    changes: [
+      'Playing shows each game as a card with its trophies and your goals, or a quick way to add one.',
+      'Backlog is a table with platform, progress and the day you added each game, and a Start button that moves a game to Playing. It sorts by Recently added.',
+      'Beaten and 100% are shelves of covers with your rating, the date and a summary of games, trophies earned and hours.',
+      'Filing a game onto Beaten now records the day you beat it.',
+      'A folder shows its notes first, then its games with their list, progress and goals.',
+      'The old game cards are gone, and changing a game\'s list no longer jumps you to another page.',
+    ],
+  },
+  {
     version: '0.28.0',
     date: '2026-12-11',
     title: 'Library list and game pages',

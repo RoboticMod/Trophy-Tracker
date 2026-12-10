@@ -8,6 +8,8 @@ import { byRecent, isNoteDone, noteChecks } from '../lib/notes';
 import { EditGameModal, GameInfoModal } from '../lib/lazyDialogs';
 import { PhoneHeaderAction } from '../lib/phoneHeader';
 import { useIsPhone } from '../lib/useMediaQuery';
+import { useCelebration } from '../lib/useCelebration';
+import { Celebration } from './Celebration';
 import { CoverArt } from './CoverArt';
 import { GameChips } from './GameChips';
 import { RatingChip } from './RatingChip';
@@ -31,7 +33,10 @@ export const GamePage: React.FC<{
   backTo?: string;
   className?: string;
 }> = ({ game, backTo, className }) => {
-  const { collections, deleteGame } = useGame();
+  const { collections, deleteGame, added } = useGame();
+  // A completion waiting to be celebrated plays here, unless the dialog
+  // announcing this same game is open over the page and plays it instead.
+  const burst = useCelebration(game, added?.gameId !== game.id);
   const { notes } = useNotes();
   const navigate = useNavigate();
   const phone = useIsPhone();
@@ -89,6 +94,7 @@ export const GamePage: React.FC<{
           className="absolute inset-0 h-full w-full object-cover opacity-45"
         />
         <div aria-hidden className="absolute inset-0 bg-gradient-to-b from-gray-50/40 via-gray-50/70 to-gray-50" />
+        {burst !== null ? <Celebration key={burst} platform={game.platform} scale="large" /> : null}
         {!phone ? (
           <div className="absolute inset-x-12 top-5 flex items-center gap-2">
             {backTo ? (

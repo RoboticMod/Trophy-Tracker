@@ -27,7 +27,12 @@ function footFor(note: Note): string {
  * game or "3 games", then a violet meter and "3/5" — or, with nothing to tick,
  * its first counter or progress value.
  */
-export const NoteTile: React.FC<{ note: Note; className?: string }> = ({ note, className }) => {
+export const NoteTile: React.FC<{
+  note: Note;
+  /** A 2px top edge in this colour: a folder's page shows its notes this way. */
+  edgeColor?: string;
+  className?: string;
+}> = ({ note, edgeColor, className }) => {
   const { games } = useGame();
   const { done, total } = noteChecks(note);
   const linked = note.gameIds.flatMap((id) => games.find((g) => g.id === id) ?? []);
@@ -36,6 +41,7 @@ export const NoteTile: React.FC<{ note: Note; className?: string }> = ({ note, c
   return (
     <NavLink
       to={`/notes/${note.id}`}
+      style={edgeColor ? { borderTop: `2px solid ${edgeColor}` } : undefined}
       className={cn(
         'flex min-h-26 min-w-0 flex-col gap-1.5 rounded-lg bg-gray-100 px-4.5 py-4 transition-colors hover:bg-gray-200',
         className,

@@ -13,9 +13,7 @@ import { GameAddedDialog } from './GameAddedDialog';
 import { GameMovedDialog } from './GameMovedDialog';
 import { QuickAddModal, prefetchDialogs } from '../lib/lazyDialogs';
 import { NotificationBell } from './NotificationBell';
-import { UserGame } from '../types';
 import { APP_NAME } from '../lib/constants';
-import { isPerfect } from '../lib/completion';
 import { VOLUME_PREF_KEY, adoptSoundVolume } from '../lib/sound';
 import { useSync } from '../context/SyncContext';
 import { relativeTime } from '../lib/format';
@@ -28,7 +26,6 @@ import {
   isPermanentCollection,
   listFromParam,
   listParamFor,
-  permanentOf,
 } from '../lib/collections';
 import { Button } from './ui';
 import { SHELF_ICONS } from './CollectionIcon';
@@ -37,30 +34,16 @@ import { useMediaQuery } from '../lib/useMediaQuery';
 import { Wordmark } from './Wordmark';
 import { ProfileMenu } from './ProfileMenu';
 import { PhoneHeaderContext } from '../lib/phoneHeader';
-import { MainFillContext, MainFlushContext } from '../lib/mainFill';
+import { MainFlushContext } from '../lib/mainFill';
 import { TABS, tabFor } from '../lib/navigation';
 import { AddMenu } from './AddMenu';
 import { GlobalSearch } from './GlobalSearch';
 import { NewFolderDialog } from './FolderDialogs';
 
-/**
- * How long a followed game is given to turn up on the current page before the
- * app decides this page is not where it went. Past the card exit animation: a
- * re-filed game's old card is still in the document for its 200ms fade.
- */
-const FOLLOW_LOOKUP_MS = 300;
-
 /** Pages with a route but no tab, and the name the phone header gives them. */
 const UNTABBED_TITLES: Record<string, string> = {
   '/settings': 'Settings',
   '/setup': 'Set up your library',
-};
-
-/** Library, filtered to the shelf a game is on — where its card can be seen. */
-const shelfFor = (game: UserGame): string => {
-  if (isPerfect(game)) return `/library?list=${listParamFor(COMPLETE_COLLECTION_ID)}`;
-  const shelf = permanentOf(game.collections);
-  return shelf ? `/library?list=${listParamFor(shelf)}` : '/library';
 };
 
 /** The sidebar's shelf rows, in the order a game moves through them. */
@@ -127,7 +110,6 @@ export const AppLayout: React.FC = () => {
     needsSetup,
     dismissError,
     loading,
-    follow,
     sidebarConfig,
   } = useGame();
 
@@ -151,32 +133,15 @@ export const AppLayout: React.FC = () => {
       : listParam
       ? listParam === 'unshelved'
         ? 'Unshelved'
-        : collectionName(listParam, collections)
+        : listParam === COMPLETE_COLLECTION_ID
+          ? '100%'
+          : collectionName(listParam, collections)
       : (UNTABBED_TITLES[location.pathname] ?? tab?.name ?? APP_NAME);
 
   const folders = useMemo(
     () => collections.filter((c) => !isPermanentCollection(c.id)),
     [collections],
   );
-
-  /* -- Following a game onto the page it landed on --------------------------- */
-  const followContext = useRef({ games, pathname: location.pathname, search: location.search, navigate });
-  followContext.current = { games, pathname: location.pathname, search: location.search, navigate };
-
-  useEffect(() => {
-    if (!follow) return;
-    // On a game's own page the move is shown in place.
-    if (/^\/library\/[^/]+/.test(followContext.current.pathname)) return;
-    const timer = window.setTimeout(() => {
-      const { games: library, pathname, search, navigate: go } = followContext.current;
-      if (document.querySelector(`[data-game-id="${CSS.escape(follow.gameId)}"]`)) return;
-      const game = library.find((g) => g.id === follow.gameId);
-      if (!game) return;
-      const destination = shelfFor(game);
-      if (destination !== pathname + search) go(destination);
-    }, FOLLOW_LOOKUP_MS);
-    return () => window.clearTimeout(timer);
-  }, [follow]);
 
   /* -- Sound level from the profile, for a device with none of its own ------- */
   useEffect(() => {
@@ -210,11 +175,6 @@ export const AppLayout: React.FC = () => {
   const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
   const mainRef = useRef<HTMLElement>(null);
 
-  const [fillClaims, setFillClaims] = useState(0);
-  const claimFill = useCallback(() => {
-    setFillClaims((n) => n + 1);
-    return () => setFillClaims((n) => n - 1);
-  }, []);
   /** A page that lays out its own panes edge to edge (Notes on a wide screen). */
   const [flushClaims, setFlushClaims] = useState(0);
   const claimFlush = useCallback(() => {
@@ -414,7 +374,6 @@ export const AppLayout: React.FC = () => {
         {/* Content ---------------------------------------------------------- */}
         <main
           ref={mainRef}
-          data-fill={fillClaims > 0 ? '' : undefined}
           data-flush={flush ? '' : undefined}
           className={cn(
             'relative z-10 min-h-0 flex-1 overflow-y-auto',
@@ -458,11 +417,9 @@ export const AppLayout: React.FC = () => {
             ) : null}
 
             <PhoneHeaderContext.Provider value={headerSlot}>
-              <MainFillContext.Provider value={claimFill}>
-                <MainFlushContext.Provider value={claimFlush}>
-                  <Outlet />
-                </MainFlushContext.Provider>
-              </MainFillContext.Provider>
+              <MainFlushContext.Provider value={claimFlush}>
+                <Outlet />
+              </MainFlushContext.Provider>
             </PhoneHeaderContext.Provider>
           </div>
         </main>
