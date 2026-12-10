@@ -154,8 +154,8 @@ export const COLLECTION_COLORS = [
   '#4d9bf0',
   '#66c0f4',
   '#52c294',
-  '#f2c14e',
-  '#edaa30',
+  '#f472b6',
+  '#a3e635',
   '#ec5b62',
   '#c8c8cf',
 ];

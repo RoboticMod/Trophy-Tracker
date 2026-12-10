@@ -5,7 +5,7 @@ import { cn } from '../lib/cn';
 
 interface WordmarkProps {
   /** Hides the name below the given breakpoint, leaving the mark alone. */
-  size?: 'sm' | 'md';
+  size?: 'xs' | 'sm' | 'md';
   /** Drops the name entirely, for the narrowest rails. */
   markOnly?: boolean;
   className?: string;
@@ -36,23 +36,23 @@ export const Wordmark: React.FC<WordmarkProps> = ({
   const [first, ...rest] = APP_NAME.split(' ');
 
   return (
-    <span className={cn('flex min-w-0 items-center gap-2.5', className)}>
+    <span className={cn('flex min-w-0 items-center', size === 'xs' ? 'gap-2' : 'gap-2.5', className)}>
       <span
         className={cn(
           'flex shrink-0 items-center justify-center rounded-md',
           'border border-trophy-700/35 bg-trophy-700/10',
           'shadow-[inset_0_1px_0_rgb(255_255_255/0.07),0_0_12px_-6px_var(--color-trophy-700)]',
-          size === 'sm' ? 'h-8 w-8' : 'h-9 w-9',
+          size === 'xs' ? 'h-7 w-7' : size === 'sm' ? 'h-8 w-8' : 'h-9 w-9',
         )}
       >
-        <TrophyPair size={size === 'sm' ? 15 : 17} />
+        <TrophyPair size={size === 'xs' ? 13 : size === 'sm' ? 15 : 17} />
       </span>
 
       {markOnly ? null : (
         <span
           className={cn(
             'min-w-0 truncate uppercase leading-none',
-            size === 'sm' ? 'text-200' : 'text-300',
+            size === 'xs' ? 'text-75' : size === 'sm' ? 'text-200' : 'text-300',
           )}
         >
           <span className="font-bold tracking-tight text-gray-1000">{first}</span>
@@ -61,7 +61,7 @@ export const Wordmark: React.FC<WordmarkProps> = ({
             // so the open second word already carries a gap on its right. The
             // left margin matches it, and the pair sits optically centred
             // rather than shunted towards the mark.
-            <span className="ml-1.5 font-normal tracking-[0.16em] text-gray-700">
+            <span className={cn('ml-1.5 font-normal text-gray-700', size === 'xs' ? 'tracking-[0.06em]' : 'tracking-[0.16em]')}>
               {rest.join(' ')}
             </span>
           ) : null}

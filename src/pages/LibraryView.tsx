@@ -1,12 +1,26 @@
 import React, { useState, useMemo } from 'react';
-import { Gamepad2, Plus, Search, ListFilter, Loader2 } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { Gamepad2, Plus, Search, ListFilter, Loader2, Pencil } from 'lucide-react';
 import { useGame } from '../context/GameContext';
 import { GameGrid } from '../components/GameGrid';
 import { PlatformIcon } from '../components/PlatformIcon';
 import { DEFAULT_COLLECTION_COLOR, PLATFORMS } from '../lib/constants';
-import { aggregateCompletion } from '../lib/completion';
+import { isPerfect } from '../lib/completion';
 import { GameSortOption, compareGames } from '../lib/sortGames';
-import { UNSHELVED_FILTER, isPermanentCollection, permanentOf } from '../lib/collections';
+import {
+  BACKLOG_COLLECTION_ID,
+  BEATEN_COLLECTION_ID,
+  COMPLETE_COLLECTION_ID,
+  PLAYING_COLLECTION_ID,
+  UNSHELVED_FILTER,
+  collectionName,
+  isPermanentCollection,
+  listFromParam,
+  listParamFor,
+  permanentOf,
+} from '../lib/collections';
+import { FolderEditDialog } from '../components/FolderDialogs';
+import { PhoneHeaderAction } from '../lib/phoneHeader';
 import { PLATFORM_IDS } from '../types';
 import {
   Button,
@@ -49,6 +63,14 @@ const RATING_FILTERS = RATING_FILTER_OPTIONS.map((option) => option.value);
 /** The list filter's "no list" option. */
 const ANY_LIST = 'all';
 
+/** The shelves, as chips ahead of the platforms. */
+const SHELF_CHIPS = [
+  PLAYING_COLLECTION_ID,
+  BACKLOG_COLLECTION_ID,
+  BEATEN_COLLECTION_ID,
+  COMPLETE_COLLECTION_ID,
+] as const;
+
 /**
  * Every game, filtered and sorted: the grid that used to be Home.
  *
@@ -68,10 +90,24 @@ export const LibraryView: React.FC = () => {
     loading,
     activePlatformFilter,
     setActivePlatformFilter,
-    activeCollectionFilter,
-    setActiveCollectionFilter,
     setIsQuickAddOpen,
   } = useGame();
+
+  /**
+   * The list in view lives in the URL — `?list=playing|backlog|beaten|complete|
+   * unshelved|<folder id>` — so the sidebar, Home and Stats can link to it and
+   * back returns to where you were.
+   */
+  const [params, setParams] = useSearchParams();
+  const rawList = listFromParam(params.get('list'));
+  const activeCollectionFilter =
+    rawList && (rawList === UNSHELVED_FILTER || collections.some((c) => c.id === rawList))
+      ? rawList
+      : 'all';
+  const setActiveCollectionFilter = (id: string) =>
+    setParams(id === 'all' ? {} : { list: listParamFor(id) }, { replace: true });
+  const openFolder = collections.find((c) => c.id === activeCollectionFilter) ?? null;
+  const [editingFolder, setEditingFolder] = useState(false);
 
   const [localSearch, setLocalSearch] = useState('');
   const phone = useIsPhone();
@@ -90,7 +126,6 @@ export const LibraryView: React.FC = () => {
   );
 
   const platformOrder = profile.platformOrder;
-  const libraryTotals = aggregateCompletion(games);
   const unshelvedCount = games.filter((g) => permanentOf(g.collections) === null).length;
 
   /**
@@ -103,7 +138,7 @@ export const LibraryView: React.FC = () => {
       (c) => !isPermanentCollection(c.id) || c.id === activeCollectionFilter,
     );
     return [
-      { value: ANY_LIST, label: 'Any list' },
+      { value: ANY_LIST, label: 'Any folder' },
       ...lists.map((c) => ({
         value: c.id,
         label: `${c.name} · ${games.filter((g) => g.collections?.includes(c.id)).length}`,
@@ -125,6 +160,9 @@ export const LibraryView: React.FC = () => {
       if (activePlatformFilter !== 'all' && g.platform !== activePlatformFilter) return false;
       if (activeCollectionFilter === UNSHELVED_FILTER) {
         if (permanentOf(g.collections) !== null) return false;
+      } else if (activeCollectionFilter === COMPLETE_COLLECTION_ID) {
+        // 100% is isPerfect, never shelf membership.
+        if (!isPerfect(g)) return false;
       } else if (
         activeCollectionFilter !== 'all' &&
         !g.collections?.includes(activeCollectionFilter)
@@ -162,9 +200,52 @@ export const LibraryView: React.FC = () => {
   return (
     <div className="mx-auto max-w-[1760px] space-y-6 md:space-y-7 md:pb-10">
       <PageHeader
-        title="Library"
-        subtitle={`${formatCount(games.length)} games · ${formatCount(libraryTotals.unlocked)} of ${formatCount(libraryTotals.unlockable)} awards · ${formatHours(sumHours(games))}h played`}
-        action={phone ? undefined : sort}
+        title={
+          activeCollectionFilter === 'all'
+            ? 'Library'
+            : activeCollectionFilter === UNSHELVED_FILTER
+              ? 'Unshelved'
+              : activeCollectionFilter === COMPLETE_COLLECTION_ID
+                ? '100%'
+                : collectionName(activeCollectionFilter, collections)
+        }
+        subtitle={`${formatCount(processedGames.length)} games · ${formatHours(sumHours(processedGames))}h played`}
+        action={
+          phone ? undefined : (
+            <div className="flex items-center gap-2">
+              {openFolder && openFolder.id !== COMPLETE_COLLECTION_ID ? (
+                <Button
+                  variant="secondary"
+                  buttonStyle="outline"
+                  size="l"
+                  onClick={() => setEditingFolder(true)}
+                >
+                  <Pencil size={14} />
+                  {isPermanentCollection(openFolder.id) ? 'Rename' : 'Edit folder'}
+                </Button>
+              ) : null}
+              {sort}
+            </div>
+          )
+        }
+      />
+      {phone && openFolder && openFolder.id !== COMPLETE_COLLECTION_ID ? (
+        <PhoneHeaderAction>
+          <button
+            type="button"
+            aria-label={isPermanentCollection(openFolder.id) ? 'Rename shelf' : 'Edit folder'}
+            onClick={() => setEditingFolder(true)}
+            className="flex h-11 w-11 items-center justify-center rounded-md text-gray-800 hover:bg-white/5"
+          >
+            <Pencil size={18} />
+          </button>
+        </PhoneHeaderAction>
+      ) : null}
+      <FolderEditDialog
+        folder={openFolder}
+        isOpen={editingFolder}
+        onClose={() => setEditingFolder(false)}
+        onDeleted={() => setActiveCollectionFilter('all')}
       />
 
       {phone ? sort : null}
@@ -196,14 +277,24 @@ export const LibraryView: React.FC = () => {
             reads as "there is more this way" rather than as a clipped box. */}
         <div className="scroll-row -mx-4 flex min-w-0 items-center gap-2 px-4 md:mx-0 md:px-0 xl:flex-1">
           <FilterChip
-            selected={activePlatformFilter === 'all' && activeCollectionFilter === 'all'}
-            onClick={() => {
-              setActivePlatformFilter('all');
-              setActiveCollectionFilter('all');
-            }}
+            selected={activeCollectionFilter === 'all'}
+            onClick={() => setActiveCollectionFilter('all')}
           >
             All <span className="tabular-nums">{games.length}</span>
           </FilterChip>
+
+          {SHELF_CHIPS.map((id) => (
+            <FilterChip
+              key={id}
+              selected={activeCollectionFilter === id}
+              tone={id === COMPLETE_COLLECTION_ID ? 'trophy' : undefined}
+              onClick={() => setActiveCollectionFilter(activeCollectionFilter === id ? 'all' : id)}
+            >
+              {id === COMPLETE_COLLECTION_ID ? '100%' : collectionName(id, collections)}
+            </FilterChip>
+          ))}
+
+          <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-gray-300" />
 
           {PLATFORM_IDS.map((p) => (
             <FilterChip
@@ -239,7 +330,7 @@ export const LibraryView: React.FC = () => {
 
           <Select
             id="library-list"
-            aria-label="List"
+            aria-label="Folder"
             chip
             active={listValue !== ANY_LIST}
             value={listValue}

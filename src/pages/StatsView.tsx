@@ -14,13 +14,11 @@ import { useGame } from '../context/GameContext';
 import { PLATFORMS, comparePlatformOrder } from '../lib/constants';
 import {
   BACKLOG_COLLECTION_ID,
-  BEATEN_COLLECTION_ID,
-  COMPLETE_COLLECTION_ID,
   PERMANENT_COLOR,
   PERMANENT_COLLECTION_IDS,
   PERMANENT_OVERLAY_CLASS,
   PLAYING_COLLECTION_ID,
-  UNSHELVED_FILTER,
+  listParamFor,
   collectionName,
   permanentOf,
 } from '../lib/collections';
@@ -77,30 +75,13 @@ export const StatsView: React.FC = () => {
     sidebarConfig,
     updateSidebarConfig,
     setActivePlatformFilter,
-    setActiveCollectionFilter,
   } = useGame();
   const navigate = useNavigate();
 
-  /** Where a Distribution row goes: the page that holds those games. */
+  /** Where a Distribution row goes: Library, filtered to those games. */
   const openSlice = (key: string) => {
-    switch (key) {
-      case PLAYING_COLLECTION_ID:
-        navigate('/playing');
-        return;
-      case BACKLOG_COLLECTION_ID:
-        navigate('/backlog');
-        return;
-      case COMPLETE_COLLECTION_ID:
-        navigate('/achievements');
-        return;
-      case BEATEN_COLLECTION_ID:
-        navigate(`/collections?list=${BEATEN_COLLECTION_ID}`);
-        return;
-      default:
-        setActivePlatformFilter('all');
-        setActiveCollectionFilter(UNSHELVED_FILTER);
-        navigate('/library');
-    }
+    setActivePlatformFilter('all');
+    navigate(`/library?list=${listParamFor(key)}`);
   };
   const platformOrder = profile.platformOrder;
 

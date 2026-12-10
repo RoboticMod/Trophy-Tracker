@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useSearchParams } from 'react-router-dom';
 import { Loader2, DatabaseZap } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { GameProvider } from './context/GameContext';
@@ -35,13 +35,8 @@ const prefetchPages = () => {
 
 const AuthView = page(() => import('./pages/AuthView'), 'AuthView', <Splash />);
 const LibraryView = page(() => import('./pages/LibraryView'), 'LibraryView');
-const CurrentlyPlayingView = page(() => import('./pages/CurrentlyPlayingView'), 'CurrentlyPlayingView');
-const AchievementsView = page(() => import('./pages/AchievementsView'), 'AchievementsView');
-const SearchView = page(() => import('./pages/SearchView'), 'SearchView');
-const BacklogView = page(() => import('./pages/BacklogView'), 'BacklogView');
-const CollectionsView = page(() => import('./pages/CollectionsView'), 'CollectionsView');
+const NotesView = page(() => import('./pages/NotesView'), 'NotesView');
 const StatsView = page(() => import('./pages/StatsView'), 'StatsView');
-const CallOfDutyView = page(() => import('./pages/CallOfDutyView'), 'CallOfDutyView');
 const SettingsView = page(() => import('./pages/SettingsView'), 'SettingsView');
 const SetupView = page(() => import('./pages/SetupView'), 'SetupView');
 
@@ -79,6 +74,13 @@ function Splash() {
   );
 }
 
+/** The old Lists page's `?list=` carries over to Library's. */
+function ListsRedirect() {
+  const [params] = useSearchParams();
+  const list = params.get('list');
+  return <Navigate to={list ? `/library?list=${encodeURIComponent(list)}` : '/library'} replace />;
+}
+
 function AuthenticatedApp() {
   const { session, loading } = useAuth();
 
@@ -95,13 +97,16 @@ function AuthenticatedApp() {
           <Route path="/" element={<AppLayout />}>
             <Route index element={<DashboardView />} />
             <Route path="library" element={<LibraryView />} />
-            <Route path="playing" element={<CurrentlyPlayingView />} />
-            <Route path="achievements" element={<AchievementsView />} />
-            <Route path="search" element={<SearchView />} />
-            <Route path="backlog" element={<BacklogView />} />
-            <Route path="collections" element={<CollectionsView />} />
+            <Route path="notes" element={<NotesView />} />
+            <Route path="notes/:noteId" element={<NotesView />} />
             <Route path="stats" element={<StatsView />} />
-            <Route path="call-of-duty" element={<CallOfDutyView />} />
+            {/* Pages that became Library filters, and the retired tracker. */}
+            <Route path="playing" element={<Navigate to="/library?list=playing" replace />} />
+            <Route path="backlog" element={<Navigate to="/library?list=backlog" replace />} />
+            <Route path="achievements" element={<Navigate to="/library?list=complete" replace />} />
+            <Route path="collections" element={<ListsRedirect />} />
+            <Route path="search" element={<Navigate to="/library" replace />} />
+            <Route path="call-of-duty" element={<Navigate to="/" replace />} />
             <Route path="settings" element={<SettingsView />} />
             <Route path="setup" element={<SetupView />} />
             <Route path="*" element={<Navigate to="/" replace />} />

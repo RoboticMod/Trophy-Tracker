@@ -23,3 +23,18 @@ export function useMainFill(active = true): void {
     return claim();
   }, [active, claim]);
 }
+
+/**
+ * Lets a page lay out its own panes edge to edge on a wide screen: main drops
+ * its padding and the content column, and stops scrolling, so each pane can
+ * scroll on its own (Notes: list beside page). Counted like the fill claim.
+ */
+export const MainFlushContext = createContext<(() => () => void) | null>(null);
+
+export function useMainFlush(active = true): void {
+  const claim = useContext(MainFlushContext);
+  useEffect(() => {
+    if (!active || !claim) return;
+    return claim();
+  }, [active, claim]);
+}

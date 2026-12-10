@@ -1,8 +1,7 @@
 import { supabase } from './supabase';
 import { normalizePlatform } from './constants';
 import { clampRating, normalizeRating } from './rating';
-import { CamoGame, normalizeCamoData } from './camo';
-import { AwardItem, GameAwards } from './awards';
+import { Note, repairNote } from './notes';
 import {
   Collection,
   Platform,
@@ -512,117 +511,99 @@ export async function saveSteamAccount(
 }
 
 /* -------------------------------------------------------------------------- */
-/* Call of Duty camo tracker                                                   */
+/* Notes                                                                       */
 /* -------------------------------------------------------------------------- */
 
-interface CamoGameRow {
+interface NoteRow {
   id: string;
   user_id: string;
-  name: string;
-  sort: number;
-  data: unknown;
+  title: string;
+  blocks: unknown;
+  game_ids: string[] | null;
+  collection_ids: string[] | null;
+  status: string;
+  difficulty: string | null;
+  pinned: boolean;
+  created_at: string;
   updated_at: string;
 }
 
-const toCamoGame = (row: CamoGameRow): CamoGame => ({
-  id: row.id,
-  name: row.name,
-  sort: row.sort ?? 0,
+const toNote = (row: NoteRow): Note | null =>
   // Repaired on the way in: jsonb is whatever was last written, by any version.
-  data: normalizeCamoData(row.data),
-  updatedAt: row.updated_at,
-});
+  repairNote({
+    id: row.id,
+    title: row.title,
+    blocks: row.blocks,
+    gameIds: row.game_ids ?? [],
+    collectionIds: row.collection_ids ?? [],
+    status: row.status,
+    difficulty: row.difficulty,
+    pinned: row.pinned,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  });
 
 /**
- * Whether this project has the camo table at all. It arrived after the
+ * Whether this project has the notes table at all. It arrived after the
  * library tables, so an older project answers "relation does not exist" — which
- * must leave the library alone and only say the tracker cannot save.
+ * must leave the library alone and only say notes cannot save.
  */
-let camoTableMissing = false;
-export const isCamoTableMissing = (): boolean => camoTableMissing;
+let notesTableMissing = false;
+export const isNotesTableMissing = (): boolean => notesTableMissing;
 
-export async function listCamoGames(userId: string): Promise<CamoGame[]> {
+const noteFailure = (error: { code?: string }) => {
+  if (isMissingTable(error)) {
+    notesTableMissing = true;
+    schemaOutOfDate = true;
+  }
+  return error;
+};
+
+export async function listNotes(userId: string): Promise<Note[]> {
   const { data, error } = await supabase
-    .from('camo_games')
+    .from('notes')
     .select('*')
     .eq('user_id', userId)
-    .order('sort', { ascending: true });
-  if (error) {
-    if (isMissingTable(error)) {
-      camoTableMissing = true;
-      schemaOutOfDate = true;
-    }
-    throw error;
-  }
-  camoTableMissing = false;
-  return ((data ?? []) as CamoGameRow[]).map(toCamoGame);
+    .order('updated_at', { ascending: false });
+  if (error) throw noteFailure(error);
+  notesTableMissing = false;
+  return ((data ?? []) as NoteRow[]).map(toNote).filter((n): n is Note => n !== null);
 }
-
-export async function upsertCamoGame(game: CamoGame, userId: string): Promise<void> {
-  const { error } = await supabase.from('camo_games').upsert(
-    { id: game.id, user_id: userId, name: game.name, sort: game.sort, data: game.data },
-    { onConflict: 'user_id,id' },
-  );
-  if (!error) return;
-  if (isMissingTable(error)) {
-    camoTableMissing = true;
-    schemaOutOfDate = true;
-  }
-  throw error;
-}
-
-export async function deleteCamoGame(id: string, userId: string): Promise<void> {
-  const { error } = await supabase
-    .from('camo_games')
-    .delete()
-    .eq('id', id)
-    .eq('user_id', userId);
-  if (!error) return;
-  if (isMissingTable(error)) {
-    camoTableMissing = true;
-    schemaOutOfDate = true;
-  }
-  throw error;
-}
-
-/* -------------------------------------------------------------------------- */
-/* Award lists (game details' Trophies section)                               */
-/* -------------------------------------------------------------------------- */
 
 /**
- * A game's cached award list, or null. Best-effort both ways: the table
- * arrived after the others, and a project without it simply fetches live each
- * time — the list is a cache, never the only copy of anything.
+ * Last write wins on `updated_at`: a write older than the row already stored —
+ * a queued edit replayed after a newer one from another device — is skipped.
  */
-export async function getGameAwards(gameId: string, userId: string): Promise<GameAwards | null> {
-  const { data, error } = await supabase
-    .from('game_awards')
-    .select('items, unlocked, total, fetched_at')
+export async function upsertNote(note: Note, userId: string): Promise<void> {
+  const { data: current, error: readError } = await supabase
+    .from('notes')
+    .select('updated_at')
     .eq('user_id', userId)
-    .eq('game_id', gameId)
+    .eq('id', note.id)
     .maybeSingle();
-  if (error || !data) return null;
-  const row = data as { items: unknown; unlocked: number; total: number; fetched_at: string };
-  return {
-    items: Array.isArray(row.items) ? (row.items as AwardItem[]) : [],
-    unlocked: row.unlocked ?? 0,
-    total: row.total ?? 0,
-    fetchedAt: row.fetched_at,
-  };
+  if (readError) throw noteFailure(readError);
+  if (current && (current as { updated_at: string }).updated_at > note.updatedAt) return;
+
+  const { error } = await supabase.from('notes').upsert(
+    {
+      id: note.id,
+      user_id: userId,
+      title: note.title,
+      blocks: note.blocks,
+      game_ids: note.gameIds,
+      collection_ids: note.collectionIds,
+      status: note.status,
+      difficulty: note.difficulty,
+      pinned: note.pinned,
+      created_at: note.createdAt,
+      updated_at: note.updatedAt,
+    },
+    { onConflict: 'user_id,id' },
+  );
+  if (error) throw noteFailure(error);
 }
 
-export async function saveGameAwards(gameId: string, awards: GameAwards, userId: string): Promise<void> {
-  // Errors ignored on purpose: no table yet, or a game not yet in the cloud
-  // (its row is what the cache references) — next open fetches live again.
-  await supabase.from('game_awards').upsert(
-    {
-      user_id: userId,
-      game_id: gameId,
-      items: awards.items,
-      unlocked: awards.unlocked,
-      total: awards.total,
-      fetched_at: awards.fetchedAt,
-    },
-    { onConflict: 'user_id,game_id' },
-  );
+export async function deleteNote(id: string, userId: string): Promise<void> {
+  const { error } = await supabase.from('notes').delete().eq('id', id).eq('user_id', userId);
+  if (error) throw noteFailure(error);
 }

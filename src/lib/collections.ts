@@ -207,3 +207,27 @@ export const PERMANENT_TONE: Record<
   [BEATEN_COLLECTION_ID]: 'positive',
   [COMPLETE_COLLECTION_ID]: 'trophy',
 };
+
+/**
+ * Library's `?list=` values. The four shelves have short names so a link reads
+ * well; anything else is a folder id, or `unshelved`.
+ */
+const LIST_PARAMS: Record<PermanentCollectionId, string> = {
+  [PLAYING_COLLECTION_ID]: 'playing',
+  [BACKLOG_COLLECTION_ID]: 'backlog',
+  [BEATEN_COLLECTION_ID]: 'beaten',
+  [COMPLETE_COLLECTION_ID]: 'complete',
+};
+
+/** The `?list=` value for a shelf, a folder, or the unshelved filter. */
+export const listParamFor = (id: string): string =>
+  isPermanentCollection(id) ? LIST_PARAMS[id] : id;
+
+/** The collection id (or `unshelved`) a `?list=` value names; null for none. */
+export const listFromParam = (param: string | null): string | null => {
+  if (!param) return null;
+  const shelf = (Object.keys(LIST_PARAMS) as PermanentCollectionId[]).find(
+    (id) => LIST_PARAMS[id] === param,
+  );
+  return shelf ?? param;
+};

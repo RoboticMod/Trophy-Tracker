@@ -21,6 +21,51 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.26.1',
+    date: '2026-12-10',
+    title: 'Faster typing in notes',
+    changes: [
+      'Typing in a note no longer redraws the rest of the app on every key.',
+      'The offline copy of your library is saved once you pause, not on every change.',
+      'Removed code nothing used any more.',
+    ],
+  },
+  {
+    version: '0.26.0',
+    date: '2026-12-10',
+    title: 'Notes',
+    changes: [
+      'A new Notes tab. Write your own goals and anything else about a game, link a note to games and folders, give it a status and a difficulty, and pin it.',
+      'Notes are made of blocks: text, headings, checklists, counters with an optional goal, progress bars, a game’s synced trophies, YouTube videos with timestamps, callouts, spoilers, toggles and dividers.',
+      'Type / for blocks, or [] , # , > and ! at the start of a line. Paste a YouTube link to embed it. Drag a block by its handle to move it; tap the handle for its menu.',
+      'A note’s progress is its ticked checklist items. A game’s details list its goals, with New goal.',
+      'Search in the sidebar finds notes as well as games.',
+      'Backups now include notes (format 6.0.0). Run the schema SQL again in Supabase to add the notes table.',
+    ],
+  },
+  {
+    version: '0.25.0',
+    date: '2026-12-10',
+    title: 'A sidebar, and four tabs',
+    changes: [
+      'From 1024px wide the app has a sidebar: search, Home, Notes, Library, Stats, then your shelves and folders. Below that, a phone bar with the same four tabs.',
+      'One + for New note, Add game and New folder.',
+      'Playing, Backlog, Beaten and 100% are Library filters now, and lists are folders. Old links still land in the right place.',
+      'Tabs can no longer be hidden, renamed or reordered. Settings and Sign out live in the account menu.',
+      'Folder colours no longer include gold, which means 100%.',
+    ],
+  },
+  {
+    version: '0.24.0',
+    date: '2026-12-10',
+    title: 'Call of Duty tracker and award lists removed',
+    changes: [
+      'The Call of Duty camo tracker is gone. Its data stays in Supabase until you choose to remove it.',
+      'Game details no longer list every trophy or achievement. Counts still sync from Steam and PlayStation.',
+      'Redeploy the edge function: npx.cmd supabase functions deploy game-data',
+    ],
+  },
+  {
     version: '0.23.0',
     date: '2026-11-06',
     title: 'Camo pictures, challenges and real unlock numbers',

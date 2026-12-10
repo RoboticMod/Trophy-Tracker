@@ -10,7 +10,6 @@
  *
  * Deploy:
  *   supabase secrets set STEAM_API_KEY=...
- *   supabase secrets set STEAMGRIDDB_API_KEY=...   # optional; logos
  *   supabase functions deploy game-data
  *
  * Every route requires the caller's Supabase session, so this is a proxy for
@@ -30,8 +29,6 @@ import {
 } from 'npm:psn-api@2';
 
 const STEAM_API_KEY = Deno.env.get('STEAM_API_KEY') ?? '';
-/** Optional. Without it the logo route falls back to Steam's CDN alone. */
-const STEAMGRIDDB_API_KEY = Deno.env.get('STEAMGRIDDB_API_KEY') ?? '';
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const SUPABASE_ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
 
@@ -41,9 +38,6 @@ const USER_AGENT = 'TrophyTracker/1.0 (+https://github.com/RoboticMod/Trophy-Tra
 const STEAMRAW = 'https://steamraw.com/api';
 const STORE = 'https://store.steampowered.com/api';
 const WEB_API = 'https://api.steampowered.com';
-const STEAMGRIDDB = 'https://www.steamgriddb.com/api/v2';
-/** Steam's own library logo, which exists for most apps and needs no key. */
-const STEAM_CDN = 'https://cdn.cloudflare.steamstatic.com/steam/apps';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -60,14 +54,6 @@ const CACHE = {
   search: 60 * 60,
   /** Your own progress. Short, because seeing it update is the point. */
   me: 60,
-  /**
-   * A logo, which is answered once per game and then stored on the row. A long
-   * window because the artwork for a released game effectively never changes,
-   * and because SteamGridDB asks callers to go easy on it.
-   */
-  logo: 60 * 60 * 24 * 7,
-  /** A portrait poster, on exactly the same terms as a logo. */
-  poster: 60 * 60 * 24 * 7,
 };
 
 const json = (body: unknown, status = 200, maxAge = 0) =>
@@ -87,128 +73,6 @@ async function getJson<T>(url: string): Promise<T | null> {
     const response = await fetch(url, { headers: { 'User-Agent': USER_AGENT } });
     if (!response.ok) return null;
     return (await response.json()) as T;
-  } catch {
-    return null;
-  }
-}
-
-/* -------------------------------------------------------------------------- */
-/* Logos                                                                       */
-/* -------------------------------------------------------------------------- */
-
-/**
- * SteamGridDB's logo for a title, or null.
- *
- * Two calls: autocomplete the name to an id, then ask for that game's logos.
- * The search is by name on purpose — SteamGridDB can also be keyed by store id,
- * but only Steam games have one here, and a PlayStation game is exactly the
- * case this source exists to cover.
- *
- * `official` first, then `white`: an official logo is the game's real lettering,
- * and a white one is the fallback that still reads on any artwork. Anything
- * flagged NSFW or humour is skipped — this is a library, not a joke shelf.
- */
-async function steamGridLogo(title: string): Promise<string | null> {
-  if (!STEAMGRIDDB_API_KEY) return null;
-
-  const headers = {
-    Authorization: `Bearer ${STEAMGRIDDB_API_KEY}`,
-    'User-Agent': USER_AGENT,
-  };
-
-  try {
-    const found = await fetch(
-      `${STEAMGRIDDB}/search/autocomplete/${encodeURIComponent(title)}`,
-      { headers },
-    );
-    if (!found.ok) return null;
-
-    const search = (await found.json()) as { data?: { id: number; name: string }[] };
-    const id = search.data?.[0]?.id;
-    if (!id) return null;
-
-    const logos = await fetch(
-      `${STEAMGRIDDB}/logos/game/${id}?styles=official,white&nsfw=false&humor=false`,
-      { headers },
-    );
-    if (!logos.ok) return null;
-
-    const body = (await logos.json()) as { data?: { url?: string; style?: string }[] };
-    const options = body.data ?? [];
-    const official = options.find((o) => o.style === 'official' && o.url);
-    return (official ?? options.find((o) => o.url))?.url ?? null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * SteamGridDB's portrait poster for a title, or null — 600 × 900, the shape of
- * a box on a shelf, with the game's name painted in.
- *
- * Grids rather than heroes: a grid is the cover art, and every style but
- * `no_logo` carries the title, which is the point — a poster in a row of three
- * has to say which game it is without a logo laid over it. Static only, so an
- * animated upload cannot become a video in a list preview.
- */
-async function steamGridPoster(title: string): Promise<string | null> {
-  if (!STEAMGRIDDB_API_KEY) return null;
-
-  const headers = {
-    Authorization: `Bearer ${STEAMGRIDDB_API_KEY}`,
-    'User-Agent': USER_AGENT,
-  };
-
-  try {
-    const found = await fetch(
-      `${STEAMGRIDDB}/search/autocomplete/${encodeURIComponent(title)}`,
-      { headers },
-    );
-    if (!found.ok) return null;
-
-    const search = (await found.json()) as { data?: { id: number; name: string }[] };
-    const id = search.data?.[0]?.id;
-    if (!id) return null;
-
-    const grids = await fetch(
-      `${STEAMGRIDDB}/grids/game/${id}?dimensions=600x900&styles=alternate,material,white_logo,blurred&types=static&nsfw=false&humor=false`,
-      { headers },
-    );
-    if (!grids.ok) return null;
-
-    const body = (await grids.json()) as { data?: { url?: string }[] };
-    return body.data?.find((g) => g.url)?.url ?? null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Steam's own portrait library capsule for an app, if the file is there. It
- * carries the official lettering, and needs no key and no search.
- */
-async function steamCdnPoster(appid: number): Promise<string | null> {
-  const url = `${STEAM_CDN}/${appid}/library_600x900.jpg`;
-  try {
-    const response = await fetch(url, { method: 'HEAD', headers: { 'User-Agent': USER_AGENT } });
-    return response.ok ? url : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Steam's own library logo for an app, if the file is actually there.
- *
- * Built from the app id rather than looked up, so it costs one HEAD request.
- * Most apps have one; the ones that do not answer 404, and a URL that 404s
- * would be stored and then draw a broken image on every card.
- */
-async function steamCdnLogo(appid: number): Promise<string | null> {
-  const url = `${STEAM_CDN}/${appid}/logo.png`;
-  try {
-    const response = await fetch(url, { method: 'HEAD', headers: { 'User-Agent': USER_AGENT } });
-    return response.ok ? url : null;
   } catch {
     return null;
   }
@@ -418,92 +282,6 @@ async function playerAchievements(steamId: string, appid: number) {
     error: player?.playerstats?.error ?? null,
     lastUnlockedAt:
       unlockTimes.length > 0 ? new Date(Math.max(...unlockTimes) * 1000).toISOString() : null,
-  };
-}
-
-/**
- * One award in a game's list, as game details shows it — the same shape for a
- * Steam achievement and a PlayStation trophy, so the app needs one renderer.
- */
-interface AwardItem {
-  id: string;
-  name: string;
-  description?: string;
-  icon?: string;
-  earned: boolean;
-  earnedAt?: string;
-  /** Percent of players who have it. Absent when the platform did not say. */
-  rate?: number;
-  /** PlayStation's bronze / silver / gold / platinum. */
-  type?: string;
-  hidden?: boolean;
-}
-
-/** A rate as a number, or undefined — Steam has sent both strings and numbers. */
-const asRate = (value: unknown): number | undefined => {
-  const n = typeof value === 'number' ? value : typeof value === 'string' ? Number.parseFloat(value) : NaN;
-  return Number.isFinite(n) && n >= 0 ? n : undefined;
-};
-
-/**
- * A Steam game's full achievement list for one player: names, descriptions and
- * icons from the schema, earned state and unlock time from the player's list,
- * and how many players have each from the global percentages.
- */
-async function steamAwards(steamId: string, appid: number) {
-  const [schema, player, global] = await Promise.all([
-    getJson<{
-      game?: {
-        availableGameStats?: {
-          achievements?: {
-            name: string;
-            displayName?: string;
-            description?: string;
-            icon?: string;
-            icongray?: string;
-            hidden?: number;
-          }[];
-        };
-      };
-    }>(`${WEB_API}/ISteamUserStats/GetSchemaForGame/v2/?key=${STEAM_API_KEY}&appid=${appid}&l=english`),
-    getJson<{
-      playerstats?: {
-        success?: boolean;
-        achievements?: { apiname: string; achieved: number; unlocktime: number }[];
-      };
-    }>(
-      `${WEB_API}/ISteamUserStats/GetPlayerAchievements/v1/?key=${STEAM_API_KEY}&steamid=${steamId}&appid=${appid}`,
-    ),
-    getJson<{
-      achievementpercentages?: { achievements?: { name: string; percent: number | string }[] };
-    }>(`${WEB_API}/ISteamUserStats/GetGlobalAchievementPercentagesForApp/v2/?gameid=${appid}`),
-  ]);
-
-  const mine = new Map((player?.playerstats?.achievements ?? []).map((a) => [a.apiname, a]));
-  const rates = new Map(
-    (global?.achievementpercentages?.achievements ?? []).map((a) => [a.name, asRate(a.percent)]),
-  );
-
-  const items: AwardItem[] = (schema?.game?.availableGameStats?.achievements ?? []).map((a) => {
-    const own = mine.get(a.name);
-    const earned = own?.achieved === 1;
-    return {
-      id: a.name,
-      name: a.displayName || a.name,
-      description: a.description || undefined,
-      icon: (earned ? a.icon : a.icongray || a.icon) || undefined,
-      earned,
-      earnedAt: earned && own && own.unlocktime > 0 ? new Date(own.unlocktime * 1000).toISOString() : undefined,
-      rate: rates.get(a.name),
-      hidden: a.hidden === 1 || undefined,
-    };
-  });
-
-  return {
-    items,
-    // A private profile answers with nothing earned; the app says so rather
-    // than showing every achievement as left.
-    visible: Boolean(player?.playerstats?.success ?? player?.playerstats?.achievements),
   };
 }
 
@@ -752,50 +530,6 @@ Deno.serve(async (request) => {
       return json({ results: results ?? [] }, 200, CACHE.search);
     }
 
-    /**
-     * A game's own lettering, for the middle of a card.
-     *
-     * Two sources, because neither covers the library on its own. SteamGridDB
-     * is keyed by title rather than by store id, which is the only reason a
-     * PlayStation game can have a logo at all; Steam's CDN needs no key and no
-     * search, so a linked app gets an answer even when SteamGridDB has nothing
-     * or no key is set.
-     *
-     * Answers `{ logo: string | null }` either way. A game with no logo is a
-     * normal outcome, not a failure — the card simply draws none — so this
-     * never returns an error status for "nothing found", which would otherwise
-     * be retried on every sync.
-     */
-    if (segments[0] === 'logo') {
-      const title = url.searchParams.get('title')?.trim();
-      const appid = Number(url.searchParams.get('appid') ?? '');
-      const hasApp = Number.isFinite(appid) && appid > 0;
-      if (!title && !hasApp) return fail(400, 'missing-query');
-
-      const logo = (title ? await steamGridLogo(title) : null) ??
-        (hasApp ? await steamCdnLogo(appid) : null);
-
-      return json({ logo }, 200, CACHE.logo);
-    }
-
-    /**
-     * A portrait poster, for a list's previews. The logo route's shape and its
-     * rules: SteamGridDB by title first (the only source a PlayStation game has),
-     * Steam's CDN behind it for a linked app, and `{ poster: null }` — not an
-     * error — when there is none, so the client falls back to its own art.
-     */
-    if (segments[0] === 'poster') {
-      const title = url.searchParams.get('title')?.trim();
-      const appid = Number(url.searchParams.get('appid') ?? '');
-      const hasApp = Number.isFinite(appid) && appid > 0;
-      if (!title && !hasApp) return fail(400, 'missing-query');
-
-      const poster = (title ? await steamGridPoster(title) : null) ??
-        (hasApp ? await steamCdnPoster(appid) : null);
-
-      return json({ poster }, 200, CACHE.poster);
-    }
-
     if (segments[0] === 'app') {
       const appid = Number(segments[1]);
       if (!Number.isFinite(appid) || appid <= 0) return fail(400, 'bad-appid');
@@ -888,13 +622,6 @@ Deno.serve(async (request) => {
 
         return json({ ...achievements, ...playtime }, 200, CACHE.me);
       }
-
-      /* Every achievement in a game, with its icon, your unlock and its rarity. */
-      if (segments[2] === 'awards') {
-        const appid = Number(url.searchParams.get('appid'));
-        if (!Number.isFinite(appid) || appid <= 0) return fail(400, 'bad-appid');
-        return json(await steamAwards(steamId, appid), 200, CACHE.me);
-      }
     }
 
     /* PlayStation. */
@@ -976,55 +703,6 @@ Deno.serve(async (request) => {
           200,
           CACHE.me,
         );
-      }
-
-      /*
-       * Every trophy in a title — name, detail, icon and type from the title's
-       * list, earned state, date and earn rate from yours — for the Trophies
-       * section of game details. The groups follow the same setting as the
-       * counts, so the list and the figures above it agree. A game does not
-       * record which trophy service it uses, so PS5's is tried and PS4's is
-       * the fallback.
-       */
-      if (segments[2] === 'awards' && segments[3]) {
-        const npCommunicationId = segments[3];
-        const group =
-          url.searchParams.get('groups') === 'all' ? ALL_TROPHY_GROUPS : BASE_TROPHY_GROUP;
-
-        const read = async (npServiceName: 'trophy' | 'trophy2') => {
-          const [defined, earned] = await Promise.all([
-            getTitleTrophies(psnAuth, npCommunicationId, group, { npServiceName }),
-            getUserTrophiesEarnedForTitle(psnAuth, session.accountId, npCommunicationId, group, {
-              npServiceName,
-            }),
-          ]);
-          return { defined, earned };
-        };
-
-        let lists;
-        try {
-          lists = await read('trophy2');
-        } catch {
-          lists = await read('trophy');
-        }
-
-        const mine = new Map((lists.earned.trophies ?? []).map((t) => [t.trophyId, t]));
-        const items: AwardItem[] = (lists.defined.trophies ?? []).map((t) => {
-          const own = mine.get(t.trophyId);
-          return {
-            id: String(t.trophyId),
-            name: t.trophyName ?? `Trophy ${t.trophyId}`,
-            description: t.trophyDetail || undefined,
-            icon: t.trophyIconUrl || undefined,
-            earned: Boolean(own?.earned),
-            earnedAt: own?.earned ? own.earnedDateTime : undefined,
-            rate: asRate(own?.trophyEarnedRate),
-            type: t.trophyType,
-            hidden: t.trophyHidden || undefined,
-          };
-        });
-
-        return json({ items, visible: true }, 200, CACHE.me);
       }
 
       /**

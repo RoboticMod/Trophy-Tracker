@@ -30,7 +30,6 @@ import {
   fileInPermanent,
   isPermanentCollection,
   normalizeCollections,
-  UNSHELVED_FILTER,
   permanentOf,
 } from '../lib/collections';
 import { isPerfect } from '../lib/completion';
@@ -49,14 +48,15 @@ import {
   writeQueue,
   writeSnapshot,
 } from '../lib/localCache';
-import { DEFAULT_TAB_VISIBILITY } from '../lib/navigation';
-import { CamoGame, byCamoSort } from '../lib/camo';
-import { clearCamoHistory } from '../lib/useCamoHistory';
+import { Note, byRecent, newId as newNoteId } from '../lib/notes';
 
 /** How long a new game stays flagged for its card to scroll itself into view. */
 const FOLLOW_GAME_MS = 4000;
 
-export const DEFAULT_SIDEBAR_CONFIG: SidebarConfig = { ...DEFAULT_TAB_VISIBILITY };
+export const DEFAULT_SIDEBAR_CONFIG: SidebarConfig = {};
+
+/** How long a note waits after the last keystroke before it is written. */
+const NOTE_SAVE_MS = 700;
 
 interface GameContextType {
   games: UserGame[];
@@ -70,13 +70,6 @@ interface GameContextType {
   /** Re-reads the link row, after the edge function has changed it. */
   refreshPlatformAccounts: () => Promise<void>;
 
-  /** The Call of Duty camo tracker's games, in switcher order. */
-  camoGames: CamoGame[];
-  /** The project has no camo table yet: the schema SQL needs running. */
-  camoUnavailable: boolean;
-  /** Writes one tracker game whole — optimistic, queued when offline. */
-  saveCamoGame: (game: CamoGame) => void;
-  deleteCamoGame: (id: string) => void;
 
   loading: boolean;
   /** Message shown when a write could not reach the cloud. */
@@ -104,9 +97,6 @@ interface GameContextType {
 
   activePlatformFilter: Platform | 'all';
   setActivePlatformFilter: (platform: Platform | 'all') => void;
-  /** Library collection filter. 'all', or a collection id. */
-  activeCollectionFilter: string;
-  setActiveCollectionFilter: (collectionId: string) => void;
   isQuickAddOpen: boolean;
   setIsQuickAddOpen: (open: boolean) => void;
 
@@ -138,14 +128,14 @@ interface GameContextType {
   updateSidebarConfig: (updates: Partial<SidebarConfig>) => void;
   /**
    * A restored backup: replaces the library — games, lists and, when the
-   * backup has one, the camo tracker — on this device and in the cloud.
-   * `camoGames` undefined keeps the current tracker (a backup from before it).
+   * backup has them, notes — on this device and in the cloud. `notes`
+   * undefined keeps the current notes (a backup from before them).
    */
   replaceAll: (snapshot: {
     games: UserGame[];
     collections: Collection[];
     profile?: UserProfile;
-    camoGames?: CamoGame[];
+    notes?: Note[];
   }) => Promise<void>;
 
   /**
@@ -206,6 +196,30 @@ export interface UpdateGameOptions {
 
 const GameContext = createContext<GameContextType | undefined>(undefined);
 
+/**
+ * Notes, in a context of their own — still written only by GameProvider.
+ *
+ * Separate so that typing in a note, which changes `notes` on every key, does
+ * not re-render everything that reads the library: the sidebar, the search,
+ * every game card.
+ */
+interface NotesContextType {
+  /** Every note, pinned first, then most recently edited. */
+  notes: Note[];
+  /** The project has no notes table yet: the schema SQL needs running. */
+  notesUnavailable: boolean;
+  /** A new, empty note — optimistic, queued when offline. Returns it. */
+  createNote: (initial?: Partial<Omit<Note, 'id' | 'createdAt' | 'updatedAt'>>) => Note;
+  /** Applies a change at once; the cloud write waits for a pause in typing. */
+  updateNote: (id: string, updates: Partial<Omit<Note, 'id' | 'createdAt'>>) => void;
+  deleteNote: (id: string) => void;
+}
+
+const NotesContext = createContext<NotesContextType | undefined>(undefined);
+
+/** How long the cached snapshot waits for state to settle before it is written. */
+const SNAPSHOT_MS = 1000;
+
 const newId = () =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
     ? crypto.randomUUID()
@@ -214,7 +228,6 @@ const newId = () =>
 /** Guards for the filters below, which survive a reload in localStorage. */
 const isPlatformFilter = (value: unknown): value is Platform | 'all' =>
   value === 'all' || value === 'steam' || value === 'ps5';
-const isCollectionFilter = (value: unknown): value is string => typeof value === 'string';
 
 export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user } = useAuth();
@@ -230,15 +243,17 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }));
 
   const [platformAccounts, setPlatformAccounts] = useState<PlatformAccounts | null>(null);
-  const [camoGames, setCamoGames] = useState<CamoGame[]>([]);
-  const [camoUnavailable, setCamoUnavailable] = useState(false);
+  const [notes, setNotes] = useState<Note[]>([]);
+  const [notesUnavailable, setNotesUnavailable] = useState(false);
   /**
-   * Counts local tracker writes, so a list fetched before one of them landed
-   * is not allowed to paint over it when it answers late.
+   * Counts local note writes, so a list fetched before one of them landed is
+   * not allowed to paint over it when it answers late.
    */
-  const camoEdits = useRef(0);
-  const latestCamo = useRef(camoGames);
-  latestCamo.current = camoGames;
+  const noteEdits = useRef(0);
+  const latestNotes = useRef(notes);
+  latestNotes.current = notes;
+  /** Per-note save timers, so typing is one write per pause, not per key. */
+  const noteTimers = useRef(new Map<string, number>());
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -256,11 +271,6 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     'library-platform',
     'all',
     isPlatformFilter,
-  );
-  const [activeCollectionFilter, setActiveCollectionFilter] = usePersistentState<string>(
-    'library-collection',
-    'all',
-    isCollectionFilter,
   );
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
 
@@ -353,8 +363,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     else if (entry.kind === 'collections') await db.upsertCollections(entry.collections, id);
     else if (entry.kind === 'collection') await db.deleteCollection(entry.id, id);
     else if (entry.kind === 'profile') await db.saveProfile(entry.profile, id);
-    else if (entry.kind === 'camo' && entry.op === 'upsert') await db.upsertCamoGame(entry.game, id);
-    else if (entry.kind === 'camo') await db.deleteCamoGame(entry.id, id);
+    else if (entry.kind === 'note' && entry.op === 'upsert') await db.upsertNote(entry.note, id);
+    else if (entry.kind === 'note') await db.deleteNote(entry.id, id);
   }, []);
 
   const flushQueue = useCallback(
@@ -426,7 +436,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
           ),
         );
         if (cached.profile) setProfile(cached.profile);
-        if (cached.camoGames) setCamoGames(cached.camoGames);
+        if (cached.notes) setNotes(cached.notes);
       }
       setPendingWrites(readQueue(id).length);
 
@@ -468,16 +478,16 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
           .then(setPlatformAccounts)
           .catch(() => setPlatformAccounts(null));
 
-        // The tracker, the same way and for the same reason: a project without
-        // the camo table must still load its library. A failure keeps whatever
-        // the cache painted; only a missing table marks the tracker unsaveable.
-        const editsAtFetch = camoEdits.current;
-        db.listCamoGames(id)
+        // Notes, the same way and for the same reason: a project without the
+        // notes table must still load its library. A failure keeps whatever the
+        // cache painted; only a missing table marks notes unsaveable.
+        const editsAtFetch = noteEdits.current;
+        db.listNotes(id)
           .then((list) => {
-            setCamoUnavailable(false);
-            if (camoEdits.current === editsAtFetch) setCamoGames(list);
+            setNotesUnavailable(false);
+            if (noteEdits.current === editsAtFetch) setNotes(list.sort(byRecent));
           })
-          .catch(() => setCamoUnavailable(db.isCamoTableMissing()));
+          .catch(() => setNotesUnavailable(db.isNotesTableMissing()));
 
         /**
          * Games already at 100% but filed somewhere else.
@@ -506,17 +516,6 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
           return fixed;
         });
 
-        // A filter naming a collection that has since been deleted — on another
-        // device, or by the migration that merged the legacy shelves — would
-        // show an empty library with nothing to explain it.
-        setActiveCollectionFilter((filter) =>
-          filter !== 'all' &&
-          filter !== UNSHELVED_FILTER &&
-          !nextCollections.some((c) => c.id === filter)
-            ? 'all'
-            : filter,
-        );
-
         latest.current.games = nextGames;
         latest.current.collections = nextCollections;
         setGames(nextGames);
@@ -527,7 +526,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
           games: nextGames,
           collections: nextCollections,
           profile: nextProfile,
-          camoGames: latestCamo.current,
+          notes: latestNotes.current,
         });
         setLastSyncedAt(new Date().toISOString());
         setError(null);
@@ -585,18 +584,24 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!userId) {
       setGames([]);
       setCollections(DEFAULT_COLLECTIONS);
-      setCamoGames([]);
+      setNotes([]);
       setLoading(false);
       return;
     }
     void load(userId);
   }, [userId, load]);
 
-  // Persist a cache snapshot whenever state settles.
+  // Persist a cache snapshot once state settles. Debounced: the snapshot is
+  // the whole library stringified, and writing it on every key typed in a
+  // note was synchronous work on the main thread per keystroke.
   useEffect(() => {
     if (!userId || loading) return;
-    writeSnapshot(userId, { games, collections, profile, camoGames });
-  }, [userId, loading, games, collections, profile, camoGames]);
+    const timer = window.setTimeout(
+      () => writeSnapshot(userId, { games, collections, profile, notes }),
+      SNAPSHOT_MS,
+    );
+    return () => window.clearTimeout(timer);
+  }, [userId, loading, games, collections, profile, notes]);
 
   // Retry queued writes as soon as the connection comes back.
   useEffect(() => {
@@ -815,15 +820,26 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // where games live, so deleting one would strand every game on it.
       if (isPermanentCollection(id)) return;
 
-      // A filter naming a collection that no longer exists shows an empty
-      // library with nothing to explain it.
-      setActiveCollectionFilter((filter) => (filter === id ? 'all' : filter));
-
       setCollections((prev) => prev.filter((c) => c.id !== id));
+
+      // Notes filed in it stay, out of the folder.
+      const now = new Date().toISOString();
+      const notesIn = latestNotes.current.filter((n) => n.collectionIds.includes(id));
+      if (notesIn.length) {
+        const updatedNotes = notesIn.map((n) => ({
+          ...n,
+          collectionIds: n.collectionIds.filter((c) => c !== id),
+          updatedAt: now,
+        }));
+        latestNotes.current = latestNotes.current.map(
+          (n) => updatedNotes.find((u) => u.id === n.id) ?? n,
+        );
+        setNotes(latestNotes.current);
+        updatedNotes.forEach((note) => void push({ kind: 'note', op: 'upsert', note }));
+      }
 
       const affected = latest.current.games.filter((g) => g.collections?.includes(id));
       if (affected.length) {
-        const now = new Date().toISOString();
         const updated = affected.map((g) => ({
           ...g,
           collections: g.collections.filter((c) => c !== id),
@@ -905,7 +921,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       games: UserGame[];
       collections: Collection[];
       profile?: UserProfile;
-      camoGames?: CamoGame[];
+      notes?: Note[];
     }) => {
       if (!userId) return;
 
@@ -920,9 +936,9 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const goneCollections = latest.current.collections
         .filter((c) => !isPermanentCollection(c.id) && !keepCollections.has(c.id))
         .map((c) => c.id);
-      const nextCamo = snapshot.camoGames ? [...snapshot.camoGames].sort(byCamoSort) : null;
-      const goneCamo = nextCamo
-        ? latestCamo.current.filter((g) => !nextCamo.some((n) => n.id === g.id)).map((g) => g.id)
+      const nextNotes = snapshot.notes ? [...snapshot.notes].sort(byRecent) : null;
+      const goneNotes = nextNotes
+        ? latestNotes.current.filter((n) => !nextNotes.some((k) => k.id === n.id)).map((n) => n.id)
         : [];
 
       // The same choke point every other write goes through: a restored backup
@@ -939,16 +955,17 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       latest.current.games = games;
       latest.current.collections = collections;
       if (snapshot.profile) setProfile({ ...snapshot.profile, id: userId });
-      if (nextCamo) {
-        camoEdits.current += 1;
-        setCamoGames(nextCamo);
-        clearCamoHistory();
+      if (nextNotes) {
+        noteEdits.current += 1;
+        noteTimers.current.forEach(window.clearTimeout);
+        noteTimers.current.clear();
+        setNotes(nextNotes);
       }
 
       goneGames.forEach((id) => void push({ kind: 'game', op: 'delete', id }));
       goneCollections.forEach((id) => void push({ kind: 'collection', op: 'delete', id }));
-      goneCamo.forEach((id) => void push({ kind: 'camo', op: 'delete', id }));
-      nextCamo?.forEach((game) => void push({ kind: 'camo', op: 'upsert', game }));
+      goneNotes.forEach((id) => void push({ kind: 'note', op: 'delete', id }));
+      nextNotes?.forEach((note) => void push({ kind: 'note', op: 'upsert', note }));
 
       try {
         await db.upsertGames(games, userId);
@@ -973,25 +990,85 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const getGames = useCallback(() => latest.current.games, []);
 
   /* ---------------------------------------------------------------------- */
-  /* Call of Duty camo tracker                                               */
+  /* Notes                                                                   */
   /* ---------------------------------------------------------------------- */
-  const saveCamoGame = useCallback(
-    (game: CamoGame) => {
-      const next: CamoGame = { ...game, updatedAt: new Date().toISOString() };
-      camoEdits.current += 1;
-      setCamoGames((prev) =>
-        [...prev.filter((g) => g.id !== next.id), next].sort(byCamoSort),
-      );
-      void push({ kind: 'camo', op: 'upsert', game: next });
+  /** Writes a note now, cancelling any save still waiting for it. */
+  const pushNote = useCallback(
+    (id: string) => {
+      const timer = noteTimers.current.get(id);
+      if (timer !== undefined) window.clearTimeout(timer);
+      noteTimers.current.delete(id);
+      const note = latestNotes.current.find((n) => n.id === id);
+      if (note) void push({ kind: 'note', op: 'upsert', note });
     },
     [push],
   );
 
-  const deleteCamoGame = useCallback(
+  // Anything still waiting is written on the way out, so closing the tab right
+  // after typing does not lose the last words.
+  useEffect(() => {
+    const flushAll = () => [...noteTimers.current.keys()].forEach(pushNote);
+    window.addEventListener('pagehide', flushAll);
+    return () => {
+      window.removeEventListener('pagehide', flushAll);
+      flushAll();
+    };
+  }, [pushNote]);
+
+  const createNote = useCallback(
+    (initial: Partial<Omit<Note, 'id' | 'createdAt' | 'updatedAt'>> = {}) => {
+      const now = new Date().toISOString();
+      const note: Note = {
+        title: '',
+        blocks: [],
+        gameIds: [],
+        collectionIds: [],
+        status: 'active',
+        difficulty: null,
+        pinned: false,
+        ...initial,
+        id: newNoteId(),
+        createdAt: now,
+        updatedAt: now,
+      };
+      noteEdits.current += 1;
+      latestNotes.current = [note, ...latestNotes.current];
+      setNotes((prev) => [note, ...prev].sort(byRecent));
+      void push({ kind: 'note', op: 'upsert', note });
+      return note;
+    },
+    [push],
+  );
+
+  const updateNote = useCallback(
+    (id: string, updates: Partial<Omit<Note, 'id' | 'createdAt'>>) => {
+      const current = latestNotes.current.find((n) => n.id === id);
+      if (!current) return;
+      const next: Note = { ...current, ...updates, id, updatedAt: new Date().toISOString() };
+      noteEdits.current += 1;
+      latestNotes.current = latestNotes.current.map((n) => (n.id === id ? next : n));
+      // Not re-sorted while editing: the note being typed in must not jump in
+      // the list under the cursor. Pinning is the exception, since it is a move.
+      setNotes((prev) => {
+        const mapped = prev.map((n) => (n.id === id ? next : n));
+        return updates.pinned !== undefined ? mapped.sort(byRecent) : mapped;
+      });
+      const timer = noteTimers.current.get(id);
+      if (timer !== undefined) window.clearTimeout(timer);
+      noteTimers.current.set(id, window.setTimeout(() => pushNote(id), NOTE_SAVE_MS));
+    },
+    [pushNote],
+  );
+
+  const deleteNote = useCallback(
     (id: string) => {
-      camoEdits.current += 1;
-      setCamoGames((prev) => prev.filter((g) => g.id !== id));
-      void push({ kind: 'camo', op: 'delete', id });
+      const timer = noteTimers.current.get(id);
+      if (timer !== undefined) window.clearTimeout(timer);
+      noteTimers.current.delete(id);
+      noteEdits.current += 1;
+      latestNotes.current = latestNotes.current.filter((n) => n.id !== id);
+      setNotes((prev) => prev.filter((n) => n.id !== id));
+      void push({ kind: 'note', op: 'delete', id });
     },
     [push],
   );
@@ -1006,10 +1083,6 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       linkSteamAccount,
       unlinkSteamAccount,
       refreshPlatformAccounts,
-      camoGames,
-      camoUnavailable,
-      saveCamoGame,
-      deleteCamoGame,
       loading,
       error,
       needsSetup,
@@ -1021,8 +1094,6 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       getGames,
       activePlatformFilter,
       setActivePlatformFilter,
-      activeCollectionFilter,
-      setActiveCollectionFilter,
       isQuickAddOpen,
       setIsQuickAddOpen,
       addGame,
@@ -1052,10 +1123,6 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       linkSteamAccount,
       unlinkSteamAccount,
       refreshPlatformAccounts,
-      camoGames,
-      camoUnavailable,
-      saveCamoGame,
-      deleteCamoGame,
       loading,
       error,
       needsSetup,
@@ -1066,8 +1133,6 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       getGames,
       activePlatformFilter,
       setActivePlatformFilter,
-      activeCollectionFilter,
-      setActiveCollectionFilter,
       isQuickAddOpen,
       addGame,
       updateGame,
@@ -1090,12 +1155,27 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     ],
   );
 
-  return <GameContext.Provider value={value}>{children}</GameContext.Provider>;
+  const notesValue = useMemo<NotesContextType>(
+    () => ({ notes, notesUnavailable, createNote, updateNote, deleteNote }),
+    [notes, notesUnavailable, createNote, updateNote, deleteNote],
+  );
+
+  return (
+    <GameContext.Provider value={value}>
+      <NotesContext.Provider value={notesValue}>{children}</NotesContext.Provider>
+    </GameContext.Provider>
+  );
 };
 
 export const useGame = () => {
   const context = useContext(GameContext);
   if (!context) throw new Error('useGame must be used within GameProvider');
+  return context;
+};
+
+export const useNotes = () => {
+  const context = useContext(NotesContext);
+  if (!context) throw new Error('useNotes must be used within GameProvider');
   return context;
 };
 

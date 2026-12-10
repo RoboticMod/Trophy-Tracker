@@ -72,10 +72,10 @@
   --color-notice-900: #ffb27a;
 
   /* -- Expressive accents (the gaming flavour) ----------------------------
-     Trophy gold carries "mastered / platinum"; violet is the second half of
-     the ambient wash and the tone for anything that is neither progress nor
-     award; the platform hues carry Steam and PlayStation identity. Nothing
-     else may invent a colour.                                              */
+     Trophy gold carries "mastered / platinum" and nothing else; violet means
+     "your goals" (notes, checklists, goal counts) and is the second half of
+     the ambient wash; the platform hues carry Steam and PlayStation identity.
+     Nothing else may invent a colour.                                      */
   --color-trophy-100: #2b2108;
   --color-trophy-700: #f5b840;
   --color-trophy-900: #ffd47e;
@@ -92,23 +92,6 @@
   --color-steam-900: #3d6cc4;
   --color-playstation-700: #0095e0;
   --color-playstation-900: #14b4ff;
-
-  /* Call of Duty camo tiers. Placeholder swatches only — original gradients,
-     never game art — and the colour of each tier's meter. 500 is the shadow,
-     700 the body, 900 the highlight. Dark leans violet, which is what marks
-     the tracker's mastery tiers apart from everything else in the app. */
-  --color-camo-special-500: #0f5249;
-  --color-camo-special-700: #2bb9a6;
-  --color-camo-special-900: #9af2e3;
-  --color-camo-gold-500: #6e4a0c;
-  --color-camo-gold-700: #d99a2b;
-  --color-camo-gold-900: #ffe2a0;
-  --color-camo-diamond-500: #24607f;
-  --color-camo-diamond-700: #7fd3ff;
-  --color-camo-diamond-900: #eef9ff;
-  --color-camo-dark-500: #160a2c;
-  --color-camo-dark-700: #8b5cf6;
-  --color-camo-dark-900: #dcc2ff;
 
   /* -- Type ramp ----------------------------------------------------------- */
   --text-50: 0.6875rem; /* 11px */
@@ -502,20 +485,6 @@
   }
 }
 
-@utility grid-metrics {
-  display: grid;
-  gap: --spacing(3);
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
-
-  /* One per row on a phone, so each box gets the full content width and its
-     label has room to be read rather than clipped. The icon shrinking into the
-     corner is what keeps them from becoming a screen of their own. */
-  @media (width < 48rem) {
-    gap: --spacing(2);
-    grid-template-columns: 1fr;
-  }
-}
-
 /* Frosted scrim shared by every indicator that sits on top of cover art, so
    they stay legible over bright artwork instead of blending into it. */
 @utility overlay-scrim {
@@ -622,49 +591,6 @@
     color-mix(in srgb, var(--color-trophy-900) 16%, transparent),
     transparent 72%
   );
-}
-
-/* A band of light crossing the completion emblem every few seconds, the way a
-   struck medal catches a moving light source. */
-@keyframes badge-shine {
-  0%,
-  68% {
-    transform: translateX(-180%) skewX(-20deg);
-  }
-  100% {
-    transform: translateX(280%) skewX(-20deg);
-  }
-}
-
-@utility badge-shine {
-  &::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    width: 45%;
-    pointer-events: none;
-    background: linear-gradient(
-      90deg,
-      transparent,
-      rgb(255 255 255 / 0.45),
-      transparent
-    );
-    animation: badge-shine 3.4s ease-in-out infinite;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    &::after {
-      animation: none;
-      opacity: 0;
-    }
-  }
-}
-
-/* Soft gold halo behind the round completion emblem on a finished card. */
-@utility trophy-emblem {
-  box-shadow:
-    0 0 0 3px color-mix(in srgb, var(--color-trophy-900) 12%, transparent),
-    0 2px 16px -4px color-mix(in srgb, var(--color-trophy-900) 48%, transparent);
 }
 
 /* Lifts an earned award mark off whatever it sits on. drop-shadow rather than
@@ -1119,55 +1045,53 @@
 }
 
 /* ---------------------------------------------------------------------------
-   Camo tier swatches
-
-   What a tier draws as until it has a picture, and underneath one after: a
-   pasted image is laid over its swatch, so a dead link still shows the tier.
-   Original gradients from the camo tokens — no game artwork is bundled.
+   A note's progress slider: the meter's track and fill, a light thumb.
+   `--fill` is set inline to the value, so the fill needs no script.
 --------------------------------------------------------------------------- */
-@utility camo-swatch-special {
-  background:
-    repeating-linear-gradient(
-      45deg,
-      var(--color-camo-special-500) 0 5px,
-      var(--color-camo-special-700) 5px 10px
-    );
-}
+@utility note-range {
+  appearance: none;
+  height: 1.5rem;
+  background: transparent;
+  cursor: pointer;
 
-@utility camo-swatch-gold {
-  background: linear-gradient(
-    135deg,
-    var(--color-camo-gold-500) 0%,
-    var(--color-camo-gold-700) 36%,
-    var(--color-camo-gold-900) 52%,
-    var(--color-camo-gold-700) 68%,
-    var(--color-camo-gold-500) 100%
-  );
-}
-
-@utility camo-swatch-diamond {
-  background:
-    repeating-linear-gradient(
-      60deg,
-      transparent 0 7px,
-      color-mix(in srgb, var(--color-camo-diamond-900) 35%, transparent) 7px 8px
-    ),
-    linear-gradient(
-      120deg,
-      var(--color-camo-diamond-500) 0%,
-      var(--color-camo-diamond-900) 32%,
-      var(--color-camo-diamond-700) 50%,
-      var(--color-camo-diamond-900) 66%,
-      var(--color-camo-diamond-500) 100%
+  &::-webkit-slider-runnable-track {
+    height: 6px;
+    border-radius: 9999px;
+    background: linear-gradient(
+      to right,
+      var(--color-accent-700) var(--fill, 0%),
+      color-mix(in srgb, var(--color-gray-300) 60%, transparent) var(--fill, 0%)
     );
-}
-
-@utility camo-swatch-dark {
-  background:
-    radial-gradient(
-      circle at 30% 28%,
-      var(--color-camo-dark-900) 0,
-      var(--color-camo-dark-700) 22%,
-      var(--color-camo-dark-500) 70%
-    );
+  }
+  &::-moz-range-track {
+    height: 6px;
+    border-radius: 9999px;
+    background: color-mix(in srgb, var(--color-gray-300) 60%, transparent);
+  }
+  &::-moz-range-progress {
+    height: 6px;
+    border-radius: 9999px;
+    background: var(--color-accent-700);
+  }
+  &::-webkit-slider-thumb {
+    appearance: none;
+    margin-top: -6px;
+    width: 18px;
+    height: 18px;
+    border-radius: 9999px;
+    background: var(--color-gray-900);
+    box-shadow: 0 0 0 3px var(--color-accent-700);
+  }
+  &::-moz-range-thumb {
+    width: 18px;
+    height: 18px;
+    border: 0;
+    border-radius: 9999px;
+    background: var(--color-gray-900);
+    box-shadow: 0 0 0 3px var(--color-accent-700);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--color-accent-800);
+    outline-offset: 2px;
+  }
 }

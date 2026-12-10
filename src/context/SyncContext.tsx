@@ -6,7 +6,6 @@ import { PsnSyncReport, PsnSyncState, usePsnSync } from '../lib/usePsnSync';
 import { PsnError, PsnTitle } from '../lib/psn';
 import { isSyncLinked } from '../lib/sync';
 import { useCoverArt } from '../lib/useCoverArt';
-import { useGamePosters } from '../lib/useGamePosters';
 
 interface SyncContextType {
   steam: { isLinked: boolean; state: SyncState };
@@ -48,12 +47,6 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // either platform, so it has no account to hang off — but it is the same
   // "keep the library current on its own" job.
   useCoverArt();
-
-  // And each game's portrait poster, for the phone's Lists rows. Same job,
-  // same shape; a different upstream behind the same edge function. Logos are
-  // no longer fetched: nothing draws them since the desktop Lists cards went
-  // back to plain cover art.
-  useGamePosters();
 
   const [reloading, setReloading] = useState(false);
   const [lastRunAt, setLastRunAt] = useState<string | null>(null);

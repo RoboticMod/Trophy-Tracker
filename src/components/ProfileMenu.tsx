@@ -1,21 +1,23 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
-import { ChevronDown, LogOut, Settings } from 'lucide-react';
+import { ChevronDown, LogOut, RefreshCw, Settings } from 'lucide-react';
 import { useGame } from '../context/GameContext';
 import { useAuth } from '../context/AuthContext';
 import { EASE_OUT } from '../lib/motion';
 import { cn } from '../lib/cn';
 
 /**
- * The account button at the end of the desktop bar, and the two things it is
- * for: Settings, and signing out.
- *
- * It used to go straight to Settings, which left signing out three levels down
- * a page of cards. A menu is what the chevron beside the name had been
- * promising all along.
+ * The account button — the foot of the sidebar, or an avatar in a phone's
+ * header — and what it is for: Settings and signing out, plus Sync now on a
+ * phone, which has no other place for it.
  */
-export const ProfileMenu: React.FC = () => {
+export const ProfileMenu: React.FC<{
+  /** Avatar alone, menu opening downwards from the right: the phone header. */
+  compact?: boolean;
+  onSync?: () => void;
+  syncTitle?: string;
+}> = ({ compact = false, onSync, syncTitle }) => {
   const { profile } = useGame();
   const { signOut } = useAuth();
   const location = useLocation();
@@ -51,11 +53,17 @@ export const ProfileMenu: React.FC = () => {
         aria-haspopup="menu"
         aria-expanded={open}
         title="Account"
+        aria-label="Account"
         className={cn(
-          'flex h-11 items-center gap-2 rounded-control border pl-2 pr-2.5 text-75 font-bold transition-colors lg:h-9',
-          open || onSettings
-            ? 'border-accent-700/45 bg-accent-700/12 text-accent-900'
-            : 'border-gray-300 text-gray-800 hover:border-gray-400 hover:text-gray-1000',
+          'flex items-center gap-2 rounded-control text-75 font-bold transition-colors',
+          compact
+            ? 'h-11 w-11 justify-center'
+            : cn(
+                'h-9 border pl-2 pr-2.5',
+                open || onSettings
+                  ? 'border-accent-700/45 bg-accent-700/12 text-accent-900'
+                  : 'border-gray-300 text-gray-800 hover:border-gray-400 hover:text-gray-1000',
+              ),
         )}
       >
         {profile.avatarUrl ? (
@@ -65,11 +73,15 @@ export const ProfileMenu: React.FC = () => {
             {profile.username?.charAt(0)?.toUpperCase() || 'P'}
           </span>
         )}
-        <span className="hidden max-w-24 truncate lg:inline">{profile.username || 'Account'}</span>
-        <ChevronDown
-          size={14}
-          className={cn('shrink-0 text-gray-600 transition-transform', open && 'rotate-180')}
-        />
+        {compact ? null : (
+          <>
+            <span className="max-w-24 truncate">{profile.username || 'Account'}</span>
+            <ChevronDown
+              size={14}
+              className={cn('shrink-0 text-gray-600 transition-transform', open && 'rotate-180')}
+            />
+          </>
+        )}
       </button>
 
       <AnimatePresence>
@@ -82,12 +94,30 @@ export const ProfileMenu: React.FC = () => {
             transition={{ duration: 0.16, ease: EASE_OUT }}
             // Opaque, like the select lists: it opens over whatever the page
             // has under the bar, cover art included.
-            className="absolute right-0 top-full z-50 mt-1.5 w-52 rounded-md border border-gray-300/70 bg-gray-100 p-1 shadow-[inset_0_1px_0_rgb(255_255_255/0.07),var(--shadow-xl)]"
+            className={cn(
+              'absolute z-50 w-52 rounded-md border border-gray-300/70 bg-gray-100 p-1 shadow-[inset_0_1px_0_rgb(255_255_255/0.07),var(--shadow-xl)]',
+              compact ? 'right-0 top-full mt-1.5' : 'bottom-full left-0 mb-1.5',
+            )}
           >
+            {onSync ? (
+              <button
+                type="button"
+                role="menuitem"
+                title={syncTitle}
+                onClick={() => {
+                  setOpen(false);
+                  onSync();
+                }}
+                className="flex h-11 w-full items-center gap-2.5 rounded-sm px-2.5 text-left text-90 font-bold text-gray-800 transition-colors hover:bg-white/8 hover:text-gray-1000"
+              >
+                <RefreshCw size={15} className="shrink-0 text-gray-600" />
+                Sync now
+              </button>
+            ) : null}
             <NavLink
               to="/settings"
               role="menuitem"
-              className="flex h-9 items-center gap-2.5 rounded-sm px-2.5 text-90 font-bold text-gray-800 transition-colors hover:bg-white/8 hover:text-gray-1000"
+              className="flex h-11 items-center gap-2.5 rounded-sm px-2.5 text-90 font-bold text-gray-800 transition-colors hover:bg-white/8 hover:text-gray-1000 lg:h-9"
             >
               <Settings size={15} className="shrink-0 text-gray-600" />
               Settings
@@ -99,7 +129,7 @@ export const ProfileMenu: React.FC = () => {
                 setOpen(false);
                 void signOut();
               }}
-              className="flex h-9 w-full items-center gap-2.5 rounded-sm px-2.5 text-left text-90 font-bold text-negative-900 transition-colors hover:bg-negative-700/12"
+              className="flex h-11 w-full items-center gap-2.5 rounded-sm px-2.5 text-left text-90 font-bold text-negative-900 transition-colors hover:bg-negative-700/12 lg:h-9"
             >
               <LogOut size={15} className="shrink-0" />
               Log out

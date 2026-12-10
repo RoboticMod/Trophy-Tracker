@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { NavLink } from 'react-router-dom';
-import { ChevronRight, Crosshair, Gamepad2, Plus, Target, Bell } from 'lucide-react';
+import { ChevronRight, Gamepad2, Plus, Target, Bell } from 'lucide-react';
 import { useGame } from '../context/GameContext';
 import { useNotifications } from '../context/NotificationsContext';
 import { GameList } from '../components/GameGrid';
@@ -33,16 +33,7 @@ import { SHELF_ICONS } from '../components/CollectionIcon';
 import { Button, EmptyState, Gauge, Meter, PageHeader, SectionRule } from '../components/ui';
 import { completionColor, completionLabel } from '../lib/rating';
 import { formatCount, formatHours, sumHours } from '../lib/format';
-import { oneOf, readPreference, writePreference } from '../lib/usePersistentState';
-import {
-  CAMO_VIEW_KEY,
-  CamoGlance,
-  EMPTY_CAMO_VIEW,
-  TIER_COLOR,
-  camoGlance,
-  isCamoView,
-} from '../lib/camo';
-import { TierSwatch } from '../components/camo/CamoBits';
+import { oneOf } from '../lib/usePersistentState';
 import { useSyncedPreference } from '../lib/useSyncedPreference';
 import { useIsPhone } from '../lib/useMediaQuery';
 import { cn } from '../lib/cn';
@@ -227,66 +218,15 @@ const ClosestRow: React.FC<{ game: UserGame; onOpen: () => void }> = ({ game, on
 };
 
 /**
- * One tracked game in Home's Call of Duty panel: the mode in view, the tier
- * being worked on, x / y and a meter in that tier's colour. Opens the tracker
- * on that game.
- */
-const CamoRow: React.FC<{ glance: CamoGlance }> = ({ glance: { game, mode, tile } }) => (
-  <NavLink
-    to="/call-of-duty"
-    onClick={() => {
-      const stored = readPreference(CAMO_VIEW_KEY);
-      const view = isCamoView(stored) ? stored : EMPTY_CAMO_VIEW;
-      writePreference(CAMO_VIEW_KEY, { ...view, gameId: game.id });
-    }}
-    className="group flex w-full items-center gap-3 rounded-md border border-gray-200 bg-black/25 p-2.5 transition-colors hover:border-gray-300 hover:bg-gray-200"
-  >
-    {tile ? (
-      <TierSwatch tier={tile.tier} className="h-11 w-11 shrink-0 rounded-sm" />
-    ) : (
-      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-sm bg-gray-200 text-gray-600">
-        <Crosshair size={18} />
-      </span>
-    )}
-    <span className="min-w-0 flex-1 space-y-1.5">
-      <span className="flex min-w-0 items-baseline gap-2">
-        <span className="truncate text-90 font-bold text-gray-900 group-hover:text-accent-900">{game.name}</span>
-        <span className="shrink-0 text-50 text-gray-600">{mode.name}</span>
-      </span>
-      {tile ? (
-        <Meter
-          value={tile.total > 0 ? (tile.done / tile.total) * 100 : 0}
-          color={TIER_COLOR[tile.tier.kind]}
-          label={`${game.name} ${tile.tier.name} progress`}
-        />
-      ) : null}
-    </span>
-    <span className="shrink-0 text-right">
-      {tile ? (
-        <>
-          <span className="block text-75 font-bold tabular-nums text-gray-1000">
-            {tile.done} / {tile.total}
-          </span>
-          <span className="mt-1 block max-w-24 truncate text-50 text-gray-600">{tile.tier.name}</span>
-        </>
-      ) : (
-        <span className="text-50 text-gray-600">No tiers</span>
-      )}
-    </span>
-  </NavLink>
-);
-
-/**
  * Home: a summary of the library. The full grid is Library's.
  *
  * Top to bottom on a wide screen: what you are playing beside how complete the
  * library is, then the games closest to 100% beside what was unlocked lately,
  * then what is next in the backlog. A phone stacks the same sections, gauge
- * first. The Call of Duty panel joins the middle row once a game is tracked;
- * before that it would only be an empty box.
+ * first.
  */
 export const DashboardView: React.FC = () => {
-  const { games, collections, loading, goToGame, setIsQuickAddOpen, camoGames } = useGame();
+  const { games, collections, loading, goToGame, setIsQuickAddOpen } = useGame();
   const { notifications } = useNotifications();
   const phone = useIsPhone();
 
@@ -383,26 +323,26 @@ export const DashboardView: React.FC = () => {
     {
       shelf: COMPLETE_COLLECTION_ID,
       label: '100%',
-      to: '/achievements',
+      to: '/library?list=complete',
       games: shelved.perfect,
       gold: true,
     },
     {
       shelf: BEATEN_COLLECTION_ID,
       label: collectionName(BEATEN_COLLECTION_ID, collections),
-      to: `/collections?list=${BEATEN_COLLECTION_ID}`,
+      to: '/library?list=beaten',
       games: shelved.beaten,
     },
     {
       shelf: PLAYING_COLLECTION_ID,
       label: collectionName(PLAYING_COLLECTION_ID, collections),
-      to: '/playing',
+      to: '/library?list=playing',
       games: shelved.playing,
     },
     {
       shelf: BACKLOG_COLLECTION_ID,
       label: collectionName(BACKLOG_COLLECTION_ID, collections),
-      to: '/backlog',
+      to: '/library?list=backlog',
       games: shelved.backlog,
     },
   ];
@@ -430,7 +370,7 @@ export const DashboardView: React.FC = () => {
         count={shelved.playing.length > 0 ? shelved.playing.length : undefined}
         action={
           shelved.playing.length > 0 ? (
-            <SectionLink to="/playing">
+            <SectionLink to="/library?list=playing">
               {collectionName(PLAYING_COLLECTION_ID, collections)}
             </SectionLink>
           ) : undefined
@@ -481,22 +421,6 @@ export const DashboardView: React.FC = () => {
     </Panel>
   );
 
-  // The mode each game was last viewed in, per device; read once per render.
-  const camoView = (() => {
-    const stored = readPreference(CAMO_VIEW_KEY);
-    return isCamoView(stored) ? stored : EMPTY_CAMO_VIEW;
-  })();
-  const camoPanel =
-    camoGames.length > 0 ? (
-      <Panel icon={<Crosshair size={phone ? 15 : 16} className="text-accent-900" />} title="Call of Duty camos">
-        <div className="space-y-2">
-          {camoGames.map((game) => (
-            <CamoRow key={game.id} glance={camoGlance(game, camoView)} />
-          ))}
-        </div>
-      </Panel>
-    ) : null;
-
   // Backlog cards keep their greyscale: the card does that from the shelf.
   const upNextSection =
     upNext.length > 0 ? (
@@ -506,7 +430,7 @@ export const DashboardView: React.FC = () => {
           title="Up next from backlog"
           count={shelved.backlog.length}
           action={
-            <SectionLink to="/backlog">
+            <SectionLink to="/library?list=backlog">
               {collectionName(BACKLOG_COLLECTION_ID, collections)}
             </SectionLink>
           }
@@ -553,7 +477,6 @@ export const DashboardView: React.FC = () => {
           {nowPlayingSection}
           {recentPanel}
           {closestPanel}
-          {camoPanel}
           {upNextSection}
         </>
       ) : (
@@ -561,25 +484,17 @@ export const DashboardView: React.FC = () => {
           {/* Now playing | Library completion, side by side from 1280. Below
               that Now playing takes the width, and the completion panel under
               it lays its gauge beside its shelf rows from 1024. */}
-          <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_24rem] xl:gap-6">
+          <div className="grid gap-5 2xl:grid-cols-[minmax(0,1fr)_24rem] 2xl:gap-6">
             {nowPlayingSection}
-            <section className="panel grid gap-4 rounded-lg p-4.5 lg:grid-cols-[auto_minmax(0,1fr)] lg:items-center xl:grid-cols-1 xl:items-stretch">
+            <section className="panel grid gap-4 rounded-lg p-4.5 lg:grid-cols-[auto_minmax(0,1fr)] lg:items-center 2xl:grid-cols-1 2xl:items-stretch">
               {gauge}
               <ShelfRows rows={shelfRows} className="rounded-md border border-gray-200" />
             </section>
           </div>
 
-          {/* Three across from 1280 once Call of Duty joins; two below that,
-              where it wraps under the other two. */}
-          <div
-            className={cn(
-              'grid gap-5 lg:grid-cols-2 xl:gap-6',
-              camoPanel && 'xl:grid-cols-3',
-            )}
-          >
+          <div className="grid gap-5 lg:grid-cols-2 xl:gap-6">
             {closestPanel}
             {recentPanel}
-            {camoPanel}
           </div>
 
           {upNextSection}

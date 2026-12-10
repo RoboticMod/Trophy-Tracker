@@ -20,7 +20,7 @@ import { CoverArt } from './CoverArt';
 import { PlatformIcon } from './PlatformIcon';
 import { TrophyBadge, awardNoun, awardNounFor } from './TrophyBadge';
 import { Button, Dialog, Meter, SectionRule } from './ui';
-import { TrophiesSection } from './TrophiesSection';
+import { GameGoals } from './notes/GameGoals';
 
 interface GamePersonalModalProps {
   game: UserGame | null;
@@ -307,7 +307,7 @@ const GamePersonal: React.FC<{
               </div>
             </section>
 
-            <TrophiesSection game={game} active={isOpen} />
+            <GameGoals game={game} onOpenNote={onClose} />
 
             <section className="flex flex-col gap-3.5">
               <SectionRule title="Notes" />
@@ -491,8 +491,8 @@ const GamePersonal: React.FC<{
           </div>
         </section>
 
-        {/* Trophies (Achievements on Steam) ---------------------------------- */}
-        <TrophiesSection game={game} active={isOpen} />
+        {/* Your goals: the notes linked to this game -------------------------- */}
+        <GameGoals game={game} onOpenNote={onClose} />
 
         {/* Your notes ------------------------------------------------------- */}
         <section className="flex flex-col gap-3">

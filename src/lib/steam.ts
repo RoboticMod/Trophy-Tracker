@@ -281,36 +281,6 @@ export async function getSteamApp(appid: number): Promise<SteamResult<SteamAppIn
   return result;
 }
 
-/**
- * The game's own lettering, for the middle of a card.
- *
- * `null` is an answer, not a failure: plenty of games have no logo anywhere,
- * and a caller that treated "none" as an error would ask again every sync.
- * Only an unreachable function comes back as an error.
- */
-export async function getGameLogo(
-  title: string,
-  appid?: number,
-): Promise<SteamResult<{ logo: string | null }>> {
-  const params = new URLSearchParams({ title });
-  if (appid) params.set('appid', String(appid));
-  return call<{ logo: string | null }>(`/logo?${params.toString()}`);
-}
-
-/**
- * A portrait poster for a list preview. Like the logo, `null` is an answer —
- * most PlayStation games without an upload have none — and only an
- * unreachable function is an error.
- */
-export async function getGamePoster(
-  title: string,
-  appid?: number,
-): Promise<SteamResult<{ poster: string | null }>> {
-  const params = new URLSearchParams({ title });
-  if (appid) params.set('appid', String(appid));
-  return call<{ poster: string | null }>(`/poster?${params.toString()}`);
-}
-
 export async function getPlayerSeries(
   appid: number,
   range: PlayerRange,

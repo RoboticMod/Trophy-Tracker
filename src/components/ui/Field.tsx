@@ -46,7 +46,7 @@ export const Field: React.FC<FieldProps> = ({
  * edge, and an inner shadow along the top. Focus lights the edge and blooms
  * outward instead of drawing a second ring around the control.
  */
-export const inputClass = cn(
+const inputClass = cn(
   'w-full border px-3 text-100 text-gray-900',
   // A 10px corner at every width. 44px tall on a phone and 40 on a desktop,
   // where fields, selects and dialog buttons share one height. The type stays
@@ -77,16 +77,3 @@ export const TextArea: React.FC<React.TextareaHTMLAttributes<HTMLTextAreaElement
   className,
   ...rest
 }) => <textarea className={cn(inputClass, 'py-2 leading-relaxed', className)} {...rest} />;
-
-/**
- * The browser's own select, kept for a form control that genuinely wants native
- * behaviour. Every filter and sort in the app uses `Select` instead — the
- * native list cannot be styled, so it is the one surface the token layer cannot
- * reach.
- */
-export const NativeSelect: React.FC<React.SelectHTMLAttributes<HTMLSelectElement>> = ({
-  className,
-  ...rest
-}) => (
-  <select className={cn(inputClass, 'h-9 cursor-pointer pr-8', className)} {...rest} />
-);

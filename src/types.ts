@@ -82,30 +82,11 @@ export interface Collection {
 }
 
 /**
- * The navigation's settings (named for the sidebar the app once had).
- *
- * Every show key is optional: a config stored before a key existed must read
- * as that tab's default, which `isShown` in lib/navigation.ts supplies.
+ * Synced settings stored on the profile as one jsonb blob (named for the
+ * sidebar the app once had). Keys from older builds — tab visibility, order
+ * and names — may still be present in stored rows; they are ignored.
  */
 export interface SidebarConfig {
-  showLibrary?: boolean;
-  showCurrentlyPlaying?: boolean;
-  showBacklog?: boolean;
-  showCollections?: boolean;
-  showCallOfDuty?: boolean;
-  /** The old 100% tab. No longer read: 100% is opened from Lists and Home. */
-  showAchievements?: boolean;
-  showStats?: boolean;
-  showSearch?: boolean;
-  navOrder?: string[];
-  /** User-supplied labels for sidebar destinations, keyed by route path. */
-  navNames?: Record<string, string>;
-  /**
-   * The destination the app opens on. Stored here for the same reason
-   * statsOrder is: this object is already a jsonb blob, so it needs no
-   * migration and follows you between devices.
-   */
-  startPath?: string;
   /**
    * View preferences — sort orders, the rating filter, the completion-sound
    * level. They live in localStorage first, because they are per-device

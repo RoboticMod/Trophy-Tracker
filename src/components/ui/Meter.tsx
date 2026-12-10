@@ -6,7 +6,7 @@ interface MeterProps {
   /** 0-100. */
   value: number;
   label?: string;
-  tone?: 'accent' | 'trophy' | 'positive';
+  tone?: 'accent' | 'trophy' | 'positive' | 'violet';
   className?: string;
   /** Paints the fill with a raw colour, for per-platform breakdowns. */
   color?: string;
@@ -18,6 +18,7 @@ const TONE: Record<NonNullable<MeterProps['tone']>, string> = {
   accent: 'bg-accent-700',
   trophy: 'bg-trophy-900',
   positive: 'bg-positive-700',
+  violet: 'bg-violet-900',
 };
 
 /** Matching bloom per tone, so the fill reads as lit rather than painted. */
@@ -25,6 +26,7 @@ const TONE_GLOW: Record<NonNullable<MeterProps['tone']>, string> = {
   accent: 'shadow-[0_0_9px_-2px_var(--color-accent-700)]',
   trophy: 'shadow-[0_0_9px_-2px_var(--color-trophy-900)]',
   positive: 'shadow-[0_0_9px_-2px_var(--color-positive-700)]',
+  violet: 'shadow-[0_0_9px_-2px_var(--color-violet-900)]',
 };
 
 export const Meter: React.FC<MeterProps> = ({

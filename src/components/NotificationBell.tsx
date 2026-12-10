@@ -9,7 +9,7 @@ import { NotificationsPanel } from './NotificationsPanel';
 import { Dialog } from './ui';
 
 /**
- * The bell in the top bar, and the progress waiting behind it.
+ * The bell at the foot of the sidebar, and the progress waiting behind it.
  *
  * While anything is unread it rings every few seconds and carries a count
  * with a halo spreading off it — gold when one of them finished a game, the
@@ -100,11 +100,11 @@ export const NotificationBell: React.FC<{ variant: 'bar' | 'phone' }> = ({ varia
             <motion.div
               role="dialog"
               aria-label="Notifications"
-              initial={{ opacity: 0, y: -6, scale: 0.98 }}
+              initial={{ opacity: 0, y: 6, scale: 0.98 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -6, scale: 0.98 }}
+              exit={{ opacity: 0, y: 6, scale: 0.98 }}
               transition={{ duration: 0.18, ease: EASE_OUT }}
-              className="absolute right-0 top-full z-50 mt-2 w-100 origin-top-right rounded-lg border border-gray-300/70 bg-gray-100 shadow-[inset_0_1px_0_rgb(255_255_255/0.07),var(--shadow-xl)]"
+              className="absolute bottom-full left-0 z-50 mb-2 w-100 origin-bottom-left rounded-lg border border-gray-300/70 bg-gray-100 shadow-[inset_0_1px_0_rgb(255_255_255/0.07),var(--shadow-xl)]"
             >
               <div className="border-b border-gray-200 px-4 py-3 text-100 font-bold text-gray-1000">
                 Notifications

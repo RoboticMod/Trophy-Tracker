@@ -336,6 +336,8 @@ alter table public.user_profile drop column if exists status_names;
 alter table public.collections  drop column if exists is_system;
 
 -- 8. Call of Duty camo tracker ---------------------------------------------------
+--    No longer read by the app since 0.24.0. Kept so a rollback loses nothing;
+--    supabase/drop-retired-tables.sql removes it when you are sure.
 --    No API exposes camo progress, so it is all entered by hand: one row per
 --    tracked game, its modes, tiers, weapon classes, weapons and ticks in one
 --    jsonb document. A whole game is then one write, which is what lets it
@@ -373,6 +375,8 @@ create policy "camo games are private" on public.camo_games
   using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
 -- 9. Award lists (game details' Trophies section) ---------------------------------
+--    No longer read by the app since 0.24.0. Kept so a rollback loses nothing;
+--    supabase/drop-retired-tables.sql removes it when you are sure.
 --    Each game's full achievement or trophy list — names, icons, your unlocks,
 --    how rare each is — cached so opening a game does not ask Steam or PSN
 --    every time. `unlocked` and `total` are the game's counts when the list was
@@ -399,5 +403,58 @@ alter table public.game_awards enable row level security;
 
 drop policy if exists "game awards are private" on public.game_awards;
 create policy "game awards are private" on public.game_awards
+  for all to authenticated
+  using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+-- 10. Notes -----------------------------------------------------------------------
+--     A note is a title, a few properties and an ordered list of blocks
+--     (text, checklists, counters, progress, trophies, videos…) in one jsonb
+--     array, so a whole note is one write and rides the offline queue like a
+--     game does. A goal is a note: its progress is its ticked checklist items.
+--
+--     No touch_updated_at trigger on purpose: updated_at is the client's edit
+--     time, and the app compares it to decide which of two edits is newer.
+--     Re-runnable like everything above.
+create table if not exists public.notes (
+  id             text not null,
+  user_id        uuid not null default auth.uid()
+                   references auth.users(id) on delete cascade,
+  title          text not null default '',
+  blocks         jsonb not null default '[]'::jsonb,
+  game_ids       text[] not null default '{}',
+  collection_ids text[] not null default '{}',
+  status         text not null default 'active',
+  difficulty     text,
+  pinned         boolean not null default false,
+  created_at     timestamptz not null default now(),
+  updated_at     timestamptz not null default now(),
+  primary key (user_id, id)
+);
+
+alter table public.notes
+  add column if not exists title          text not null default '',
+  add column if not exists blocks         jsonb not null default '[]'::jsonb,
+  add column if not exists game_ids       text[] not null default '{}',
+  add column if not exists collection_ids text[] not null default '{}',
+  add column if not exists status         text not null default 'active',
+  add column if not exists difficulty     text,
+  add column if not exists pinned         boolean not null default false,
+  add column if not exists created_at     timestamptz not null default now(),
+  add column if not exists updated_at     timestamptz not null default now();
+
+alter table public.notes drop constraint if exists notes_status_check;
+alter table public.notes add constraint notes_status_check
+  check (status in ('idea', 'active', 'done'));
+alter table public.notes drop constraint if exists notes_difficulty_check;
+alter table public.notes add constraint notes_difficulty_check
+  check (difficulty is null or difficulty in ('easy', 'hard', 'brutal'));
+
+create index if not exists notes_user_updated_idx on public.notes (user_id, updated_at desc);
+create index if not exists notes_game_ids_idx on public.notes using gin (game_ids);
+
+alter table public.notes enable row level security;
+
+drop policy if exists "notes are private" on public.notes;
+create policy "notes are private" on public.notes
   for all to authenticated
   using (auth.uid() = user_id) with check (auth.uid() = user_id);

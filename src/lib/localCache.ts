@@ -1,5 +1,5 @@
 import { Collection, UserGame, UserProfile } from '../types';
-import { CamoGame } from './camo';
+import { Note } from './notes';
 
 /**
  * Offline cache and pending-write queue.
@@ -23,16 +23,16 @@ const notificationsKey = (userId: string) => `${NS}:notifications:${userId}`;
  * 2: games stopped carrying `status` and moved onto permanent collections — a
  * v1 snapshot would show a whole library with no shelf at all until the network
  * answered.
+ * 3: the camo tracker left and notes arrived.
  */
-export const CACHE_VERSION = 2;
+export const CACHE_VERSION = 3;
 
 export interface CachedSnapshot {
   version?: number;
   games: UserGame[];
   collections: Collection[];
   profile: UserProfile | null;
-  /** Optional: snapshots written before the tracker existed have none. */
-  camoGames?: CamoGame[];
+  notes?: Note[];
   cachedAt: string;
 }
 
@@ -42,8 +42,8 @@ export type PendingWrite =
   | { kind: 'collections'; op: 'upsert'; collections: Collection[] }
   | { kind: 'collection'; op: 'delete'; id: string }
   | { kind: 'profile'; op: 'upsert'; profile: UserProfile }
-  | { kind: 'camo'; op: 'upsert'; game: CamoGame }
-  | { kind: 'camo'; op: 'delete'; id: string };
+  | { kind: 'note'; op: 'upsert'; note: Note }
+  | { kind: 'note'; op: 'delete'; id: string };
 
 function read<T>(key: string): T | null {
   try {
@@ -103,8 +103,8 @@ const rowKey = (entry: PendingWrite): string => {
       return `collection:${entry.id}`;
     case 'collections':
       return `collections:${entry.collections.map((c) => c.id).sort().join(',')}`;
-    case 'camo':
-      return `camo:${entry.op === 'upsert' ? entry.game.id : entry.id}`;
+    case 'note':
+      return `note:${entry.op === 'upsert' ? entry.note.id : entry.id}`;
   }
 };
 

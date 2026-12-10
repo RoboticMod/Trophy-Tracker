@@ -1,5 +1,5 @@
 /**
- * Pacing for the artwork backfills — covers, logos and posters — which walk
+ * Pacing for the artwork backfill (covers), which walks
  * the library one game at a time and write each answer back.
  *
  * Every write re-renders the app, so a backfill that starts while the first
