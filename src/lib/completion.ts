@@ -1,4 +1,5 @@
 import { UserGame } from '../types';
+import { BEATEN_COLLECTION_ID } from './collections';
 
 /**
  * The one definition of "100%" in the app.
@@ -18,6 +19,19 @@ export type AwardCounts = Pick<UserGame, 'achievementsUnlocked' | 'achievementsT
 export const isPerfect = (game: AwardCounts): boolean =>
   game.achievementsTotal > 0 && game.achievementsUnlocked >= game.achievementsTotal;
 
+/**
+ * A game's meter colour, the one rule: gold at 100%, green on the Beaten
+ * shelf, blue for everything else.
+ */
+export const meterTone = (
+  game: AwardCounts & Pick<UserGame, 'collections'>,
+): 'trophy' | 'positive' | 'accent' =>
+  isPerfect(game)
+    ? 'trophy'
+    : game.collections?.includes(BEATEN_COLLECTION_ID)
+      ? 'positive'
+      : 'accent';
+
 /** 0-1, for arcs and comparators. */
 export const completionRatio = (game: AwardCounts): number =>
   game.achievementsTotal > 0 ? game.achievementsUnlocked / game.achievementsTotal : 0;
@@ -28,24 +42,3 @@ export const completionRatio = (game: AwardCounts): number =>
  */
 export const completionPercent = (game: AwardCounts): number =>
   Math.min(100, Math.round(completionRatio(game) * 100));
-
-export interface CompletionTotals {
-  unlocked: number;
-  unlockable: number;
-  percent: number;
-}
-
-/**
- * The ratio a set of games rolls up to: everything unlocked over everything
- * there is to unlock. Not an average of per-game percentages — a 3/3 game would
- * otherwise weigh as heavily as a 40/120 one.
- */
-export function aggregateCompletion(games: AwardCounts[]): CompletionTotals {
-  const unlocked = games.reduce((acc, g) => acc + (g.achievementsUnlocked || 0), 0);
-  const unlockable = games.reduce((acc, g) => acc + (g.achievementsTotal || 0), 0);
-  return {
-    unlocked,
-    unlockable,
-    percent: unlockable > 0 ? Math.min(100, Math.round((unlocked / unlockable) * 100)) : 0,
-  };
-}

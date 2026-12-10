@@ -48,7 +48,7 @@ import {
   writeQueue,
   writeSnapshot,
 } from '../lib/localCache';
-import { Note, byRecent, newId as newNoteId } from '../lib/notes';
+import { Note, byRecent, isNoteDone, newId as newNoteId } from '../lib/notes';
 
 /** How long a new game stays flagged for its card to scroll itself into view. */
 const FOLLOW_GAME_MS = 4000;
@@ -1044,7 +1044,13 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     (id: string, updates: Partial<Omit<Note, 'id' | 'createdAt'>>) => {
       const current = latestNotes.current.find((n) => n.id === id);
       if (!current) return;
-      const next: Note = { ...current, ...updates, id, updatedAt: new Date().toISOString() };
+      const now = new Date().toISOString();
+      const next: Note = { ...current, ...updates, id, updatedAt: now };
+      // When a goal was finished, for Home's Recent and Stats' Toughest goals.
+      const wasDone = isNoteDone(current);
+      const isDone = isNoteDone(next);
+      if (!wasDone && isDone) next.completedAt = now;
+      else if (wasDone && !isDone) next.completedAt = undefined;
       noteEdits.current += 1;
       latestNotes.current = latestNotes.current.map((n) => (n.id === id ? next : n));
       // Not re-sorted while editing: the note being typed in must not jump in

@@ -327,34 +327,6 @@
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 13.5rem), 1fr));
 }
 
-/* Exactly three across: Home's Now playing, which never shows more than three
-   and should fill its column with them rather than leave a fourth track. */
-@utility grid-cards-three {
-  display: grid;
-  gap: --spacing(4);
-  align-items: stretch;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-/* A sideways strip of 260px cards that snaps a card to the edge — Home's Now
-   playing on a phone. Each child is a card-shell, which carries 10px of
-   padding either side for the card's glow, so its basis is the card plus
-   that. flex-shrink 0, or a strip inside a column collapses its cards to fit. */
-@utility card-strip {
-  display: flex;
-  gap: --spacing(3);
-  align-items: stretch;
-  scroll-snap-type: x mandatory;
-  /* The shell starts 10px before its card, so this puts the card itself on
-     the page's 16px gutter when it snaps. */
-  scroll-padding-inline: calc(--spacing(4) - 10px);
-
-  & > * {
-    flex: 0 0 calc(16.25rem + 20px);
-    scroll-snap-align: start;
-  }
-}
-
 /* A page held to the window's height (see mainFill.ts): main, the content
    column inside it and the page itself become one flex column down to the
    platform columns, which take the height that is left. Main keeps its own
@@ -466,11 +438,7 @@
   width: 100%;
   max-width: 90rem;
   margin-inline: auto;
-  padding-inline: --spacing(6);
-
-  @media (width >= 80rem) {
-    padding-inline: --spacing(8);
-  }
+  padding-inline: --spacing(12);
 }
 
 /* A row of chips that scrolls sideways rather than wrapping or clipping — the

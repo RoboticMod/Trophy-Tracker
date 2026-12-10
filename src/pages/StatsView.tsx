@@ -1,97 +1,112 @@
 import React, { useMemo, useState } from 'react';
-import {
-  BarChart3,
-  Gamepad2,
-  Calendar,
-  TrendingUp,
-  GripVertical,
-  ChevronUp,
-  ChevronDown,
-  ChevronRight,
-  RotateCcw,
-} from 'lucide-react';
-import { useGame } from '../context/GameContext';
+import { NavLink } from 'react-router-dom';
+import { BarChart3, Check, ChevronDown, ChevronUp, GripVertical } from 'lucide-react';
+import { useGame, useNotes } from '../context/GameContext';
 import { PLATFORMS, comparePlatformOrder } from '../lib/constants';
 import {
   BACKLOG_COLLECTION_ID,
-  PERMANENT_COLOR,
-  PERMANENT_COLLECTION_IDS,
-  PERMANENT_OVERLAY_CLASS,
+  BEATEN_COLLECTION_ID,
   PLAYING_COLLECTION_ID,
-  listParamFor,
   collectionName,
-  permanentOf,
+  isPermanentCollection,
 } from '../lib/collections';
-import { useNavigate } from 'react-router-dom';
-import { aggregateCompletion, completionPercent, isPerfect } from '../lib/completion';
-import { backlogLabel, completionColor } from '../lib/rating';
-import { formatCount, formatHours, relativeTime, sumHours } from '../lib/format';
-import { cn } from '../lib/cn';
-import { PLATFORM_IDS } from '../types';
-import { CoverArt } from '../components/CoverArt';
-import { PlatformIcon } from '../components/PlatformIcon';
-import { TrophyBadge, trophyLabel } from '../components/TrophyBadge';
-import {
-  Button,
-  EmptyState,
-  Gauge,
-  Meter,
-  PageHeader,
-  SectionRule,
-} from '../components/ui';
-import { useIsPhone, useMediaQuery } from '../lib/useMediaQuery';
+import { isPerfect } from '../lib/completion';
+import { Note, NoteDifficulty, doneAt, isGoal, isNoteDone } from '../lib/notes';
+import { formatCount, formatDay } from '../lib/format';
+import { oneOf } from '../lib/usePersistentState';
+import { useSyncedPreference } from '../lib/useSyncedPreference';
+import { useIsPhone } from '../lib/useMediaQuery';
 import { PhoneHeaderAction } from '../lib/phoneHeader';
+import { PLATFORM_IDS } from '../types';
+import { PlatformIcon } from '../components/PlatformIcon';
+import { TrophyPair } from '../components/TrophyBadge';
+import { EmptyState, Meter, PageHeader, SectionLabel, Select, StatTile } from '../components/ui';
+import { cn } from '../lib/cn';
+
+/* -------------------------------------------------------------------------- */
+/* Period                                                                      */
+/* -------------------------------------------------------------------------- */
+
+const PERIODS = ['all', 'year', 'month'] as const;
+type Period = (typeof PERIODS)[number];
+
+const PERIOD_LABEL: Record<Period, string> = {
+  all: 'All time',
+  year: 'This year',
+  month: 'This month',
+};
+
+/** Whether a moment falls in the period. Nothing dated is never in a bounded one. */
+const inPeriod = (iso: string | undefined, period: Period): boolean => {
+  if (period === 'all') return true;
+  if (!iso) return false;
+  const when = new Date(iso);
+  const now = new Date();
+  return (
+    when.getFullYear() === now.getFullYear() &&
+    (period === 'year' || when.getMonth() === now.getMonth())
+  );
+};
+
+/* -------------------------------------------------------------------------- */
+/* Sections                                                                    */
+/* -------------------------------------------------------------------------- */
 
 /**
- * The three shelves plus everything on none of them. That last slice is what
- * keeps the ring honest: a game can now sit in the library without being filed
- * anywhere, and the donut's whole premise is that its segments add up to the
- * library total.
+ * The sections, in the order they appear until you change it. A stored
+ * `statsOrder` from before 0.27.0 names ids that are gone ("headline",
+ * "distribution", "activity"); those are dropped and the new ones appended.
  */
-const UNSHELVED = 'unshelved';
-
-const SHELF_BREAKDOWN = [...PERMANENT_COLLECTION_IDS, UNSHELVED] as const;
-
-/** The sections of this page, in the order they appear until you change it. */
 const SECTIONS = [
-  { id: 'headline', name: 'Overview' },
-  { id: 'platforms', name: 'Platforms' },
-  // The ids stay as they were so saved statsOrder arrays keep working. The 100%
-  // showcase that used to sit here is the Trophies page's job; a saved order
-  // still naming it simply skips it.
-  { id: 'distribution', name: 'Distribution' },
-  { id: 'activity', name: 'Recent' },
+  { id: 'lists', name: 'Games by list' },
+  { id: 'platforms', name: 'Earned by platform' },
+  { id: 'folders', name: 'Goals by folder' },
+  { id: 'toughest', name: 'Toughest goals done' },
 ] as const;
 
 const DEFAULT_STATS_ORDER = SECTIONS.map((s) => s.id) as string[];
-
 const sectionName = (id: string) => SECTIONS.find((s) => s.id === id)?.name ?? id;
 
+/** Rows in Toughest goals done. */
+const TOUGHEST_ROWS = 5;
+
+const DIFFICULTY_RANK: Record<NoteDifficulty, number> = { brutal: 0, hard: 1, easy: 2 };
+const rankOf = (note: Note) => (note.difficulty ? DIFFICULTY_RANK[note.difficulty] : 3);
+
+/** One labelled bar: label (or a dot/icon and label), a 6px bar, the figure. */
+const BarRow: React.FC<{
+  label: React.ReactNode;
+  value: number;
+  tone?: 'accent' | 'trophy' | 'positive' | 'violet';
+  color?: string;
+  figure: React.ReactNode;
+}> = ({ label, value, tone, color, figure }) => (
+  <div className="grid min-h-8 grid-cols-[7.75rem_minmax(0,1fr)_2.5rem] items-center gap-3 md:grid-cols-[9.75rem_minmax(0,1fr)_4.5rem] md:gap-0">
+    <span className="flex min-w-0 items-center gap-2 text-100 text-gray-800">{label}</span>
+    <Meter value={value} tone={tone} color={color} />
+    <span className="text-right text-100 font-bold tabular-nums text-gray-1000">{figure}</span>
+  </div>
+);
+
+/** Share of the biggest figure in a group, so the longest bar fills its track. */
+const shareOf = (value: number, max: number) => (max > 0 ? (value / max) * 100 : 0);
+
+/**
+ * Stats: four headline tiles and four sections, all following one period.
+ *
+ * The period cannot honestly filter what was earned: only the counts are
+ * synced, never when each award was unlocked. So Earned is always all time.
+ */
 export const StatsView: React.FC = () => {
-  const {
-    games,
-    collections,
-    profile,
-    sidebarConfig,
-    updateSidebarConfig,
-    setActivePlatformFilter,
-  } = useGame();
-  const navigate = useNavigate();
-
-  /** Where a Distribution row goes: Library, filtered to those games. */
-  const openSlice = (key: string) => {
-    setActivePlatformFilter('all');
-    navigate(`/library?list=${listParamFor(key)}`);
-  };
-  const platformOrder = profile.platformOrder;
-
+  const { games, collections, profile, sidebarConfig, updateSidebarConfig } = useGame();
+  const { notes } = useNotes();
+  const phone = useIsPhone();
+  const [period, setPeriod] = useSyncedPreference<Period>('stats-period', 'all', oneOf(PERIODS));
   const [isReordering, setIsReordering] = useState(false);
 
   /**
-   * A stored order can be stale in both directions: it may still name a section
-   * that no longer exists, and it will not name one added since it was saved.
-   * Filtering to the known set and appending whatever is missing keeps the page
-   * whole either way, rather than dropping a section off it.
+   * A stored order can be stale both ways: it may name a section that is gone,
+   * and it will not name one added since. Keep the known ones, append the rest.
    */
   const storedOrder = sidebarConfig?.statsOrder;
   const order = useMemo(() => {
@@ -107,426 +122,297 @@ export const StatsView: React.FC = () => {
     updateSidebarConfig({ statsOrder: next });
   };
 
-  const totalGames = games.length;
-  const totalHours = sumHours(games);
-  const { percent: overallCompletionRate } = aggregateCompletion(games);
-  const perfectGames = games.filter(isPerfect);
-  const activePlaying = games.filter((g) => g.collections?.includes(PLAYING_COLLECTION_ID));
+  /* -- Figures --------------------------------------------------------------- */
 
-  const backlogCount = games.filter((g) => g.collections?.includes(BACKLOG_COLLECTION_ID)).length;
-  // An empty library is 0% cleared rather than 100%: nothing has been worked
-  // through, and a full arc would congratulate you for owning no games.
-  const backlogCleared =
-    totalGames > 0 ? Math.round(((totalGames - backlogCount) / totalGames) * 100) : 0;
+  /** Games added in the period. */
+  const added = useMemo(() => games.filter((g) => inPeriod(g.addedAt, period)), [games, period]);
+  /** Games that reached 100% in the period (all of them, for all time). */
+  const perfect = useMemo(
+    () => games.filter((g) => isPerfect(g) && (period === 'all' || inPeriod(g.completedAt, period))),
+    [games, period],
+  );
+  const earned = useMemo(() => games.reduce((sum, g) => sum + g.achievementsUnlocked, 0), [games]);
 
-  const platformStats = useMemo(
+  const goals = useMemo(() => notes.filter(isGoal), [notes]);
+  /** Goals finished in the period. */
+  const goalsDone = useMemo(
+    () => goals.filter((n) => isNoteDone(n) && inPeriod(doneAt(n), period)),
+    [goals, period],
+  );
+  /** Goals that were open at some point in the period: made then, or finished then. */
+  const goalsInPeriod = useMemo(
     () =>
-      PLATFORM_IDS.map((p) => {
-        const pGames = games.filter((g) => g.platform === p);
-        const { percent } = aggregateCompletion(pGames);
-        return {
-          platform: p,
-          config: PLATFORMS[p],
-          count: pGames.length,
-          hours: sumHours(pGames),
-          completionRate: percent,
-          perfectCount: pGames.filter(isPerfect).length,
-        };
-      })
-        .filter((s) => s.count > 0)
-        .sort((a, b) => comparePlatformOrder(a.platform, b.platform, platformOrder)),
-    [games, platformOrder],
+      period === 'all'
+        ? goals
+        : goals.filter((n) => inPeriod(n.createdAt, period) || goalsDone.includes(n)),
+    [goals, goalsDone, period],
   );
 
-  /**
-   * The shelf split, as segments of the whole library.
-   *
-   * Every game lands in exactly one segment, because a game is on at most one
-   * shelf and anything on none falls into "Unshelved" — which is what lets the
-   * segments add up to the library total rather than claiming more games than
-   * you own.
-   */
-  const shelfSlices = useMemo(
+  const onShelf = (id: string) => added.filter((g) => g.collections?.includes(id)).length;
+  const listRows = [
+    {
+      key: 'playing',
+      label: collectionName(PLAYING_COLLECTION_ID, collections),
+      value: onShelf(PLAYING_COLLECTION_ID),
+      tone: 'accent' as const,
+    },
+    {
+      key: 'backlog',
+      label: collectionName(BACKLOG_COLLECTION_ID, collections),
+      value: onShelf(BACKLOG_COLLECTION_ID),
+      color: 'var(--color-gray-600)',
+    },
+    {
+      key: 'beaten',
+      label: collectionName(BEATEN_COLLECTION_ID, collections),
+      value: onShelf(BEATEN_COLLECTION_ID),
+      tone: 'positive' as const,
+    },
+    { key: 'perfect', label: '100%', value: perfect.length, tone: 'trophy' as const },
+  ];
+  const listMax = Math.max(...listRows.map((r) => r.value));
+
+  const platformRows = PLATFORM_IDS.map((platform) => ({
+    platform,
+    value: games
+      .filter((g) => g.platform === platform)
+      .reduce((sum, g) => sum + g.achievementsUnlocked, 0),
+    count: games.filter((g) => g.platform === platform).length,
+  }))
+    .filter((row) => row.count > 0)
+    .sort((a, b) => comparePlatformOrder(a.platform, b.platform, profile.platformOrder));
+  const platformMax = Math.max(0, ...platformRows.map((r) => r.value));
+
+  const folderRows = useMemo(() => {
+    const folders = collections.filter((c) => !isPermanentCollection(c.id));
+    const tally = (list: Note[]) => ({
+      done: list.filter((n) => goalsDone.includes(n)).length,
+      total: list.length,
+    });
+    const rows = folders.map((folder) => ({
+      key: folder.id,
+      name: folder.name,
+      color: folder.color,
+      ...tally(goalsInPeriod.filter((n) => n.collectionIds.includes(folder.id))),
+    }));
+    const loose = tally(
+      goalsInPeriod.filter((n) => !n.collectionIds.some((id) => folders.some((f) => f.id === id))),
+    );
+    return [
+      ...rows,
+      { key: 'none', name: 'No folder', color: 'var(--color-gray-400)', ...loose },
+    ].filter((row) => row.total > 0);
+  }, [collections, goalsInPeriod, goalsDone]);
+
+  const toughest = useMemo(
     () =>
-      SHELF_BREAKDOWN.map((shelf) => {
-        const isUnshelved = shelf === UNSHELVED;
-        return {
-          key: shelf,
-          label: isUnshelved ? 'Unshelved' : collectionName(shelf, collections),
-          value: games.filter((g) =>
-            isUnshelved ? permanentOf(g.collections) === null : g.collections?.includes(shelf),
-          ).length,
-          color: isUnshelved ? 'var(--color-gray-400)' : PERMANENT_COLOR[shelf],
-        };
-      }).filter((slice) => slice.value > 0),
-    [games, collections],
+      [...goalsDone]
+        .sort((a, b) => rankOf(a) - rankOf(b) || doneAt(b).localeCompare(doneAt(a)))
+        .slice(0, TOUGHEST_ROWS),
+    [goalsDone],
   );
 
-  const recentGames = useMemo(
-    () =>
-      [...games]
-        .sort(
-          (a, b) =>
-            new Date(b.lastPlayedAt || b.updatedAt || b.addedAt).getTime() -
-            new Date(a.lastPlayedAt || a.updatedAt || a.addedAt).getTime(),
-        )
-        .slice(0, 6),
-    [games],
-  );
-
-  // A phone keeps its column of reorderable sections. A wide screen lays the
-  // same figures out as fixed panels: one column below 1280, two from there.
-  const phone = useIsPhone();
-  const wide = useMediaQuery('(min-width: 80rem)');
-
-  if (totalGames === 0) {
+  if (games.length === 0 && goals.length === 0) {
     return (
-      <div className="mx-auto max-w-[1760px] pb-10">
-        <EmptyState
-          icon={<BarChart3 size={24} />}
-          title="No statistics yet"
-          description="Add a few games to see them here."
-        />
+      <div className="flex flex-col gap-8 md:gap-10">
+        <PageHeader title="Stats" />
+        <EmptyState icon={<BarChart3 size={24} />} title="No statistics yet" />
       </div>
     );
   }
 
-  /* -- Panels, the same at every width ------------------------------------ */
+  /* -- Sections ---------------------------------------------------------------- */
 
-  const inset = (label: string, value: string, caption: string, color?: string) => (
-    <div className="panel-inset rounded-md px-3 py-2.5 md:px-3.5 md:py-3">
-      <div className="eyebrow truncate text-gray-600">{label}</div>
-      <div
-        className="mt-1.75 text-400 font-bold leading-none tabular-nums text-gray-1000 md:mt-2.25 md:text-550"
-        style={color ? { color } : undefined}
-      >
-        {value}
-      </div>
-      <div className="mt-1.25 truncate text-75 text-gray-700 md:mt-1.5">{caption}</div>
+  const lists = (
+    <div className="flex flex-col gap-1">
+      {listRows.map((row) => (
+        <BarRow
+          key={row.key}
+          label={<span className="truncate">{row.label}</span>}
+          value={shareOf(row.value, listMax)}
+          tone={row.tone}
+          color={row.color}
+          figure={formatCount(row.value)}
+        />
+      ))}
     </div>
   );
 
-  /* The backlog gauge over the four totals. The arc measures how much of the
-     library has left the queue; the number in the middle is what is still
-     waiting, which is the figure you actually act on. Two by two on a phone,
-     where four across left each figure 70px. */
-  const overview = (
-    <section className="panel flex flex-col gap-4 rounded-lg p-4 md:gap-4.5 md:p-4.5 xl:gap-5 xl:p-5">
-      <Gauge
-        layout="inline"
-        hero
-        large={wide}
-        label="Backlog left"
-        fraction={backlogCleared / 100}
-        value={String(backlogCount)}
-        verdict={backlogLabel(backlogCleared)}
-        color={completionColor(backlogCleared)}
-        caption={`${formatCount(totalGames - backlogCount)} of ${formatCount(totalGames)} games cleared.`}
-        size={wide ? 120 : 104}
-      />
-      <div className="grid grid-cols-2 gap-2 md:grid-cols-4 md:gap-2.5">
-        {inset('Tracked', formatCount(totalGames), `${activePlaying.length} in progress`)}
-        {inset(
-          'Completion',
-          `${overallCompletionRate}%`,
-          // Games, not awards: the percentage above already speaks for the
-          // awards, and a tally of thousands under it said the same thing again.
-          `${formatCount(perfectGames.length)} of ${formatCount(totalGames)} games at 100%`,
-          completionColor(overallCompletionRate),
-        )}
-        {inset('Playtime', `${formatHours(totalHours)}h`, `~${Math.round(totalHours / 24)} days`)}
-        {inset(
-          '100%',
-          String(perfectGames.length),
-          platformStats.map((stat) => `${stat.perfectCount} ${stat.config.shortName}`).join(' · '),
-          'var(--color-trophy-900)',
-        )}
-      </div>
-    </section>
+  const platforms = (
+    <div className="flex flex-col gap-1">
+      {platformRows.map((row) => (
+        <BarRow
+          key={row.platform}
+          label={
+            <>
+              <PlatformIcon platform={row.platform} size={14} className="text-gray-800" />
+              <span className="truncate">{PLATFORMS[row.platform].name}</span>
+            </>
+          }
+          value={shareOf(row.value, platformMax)}
+          tone="accent"
+          figure={formatCount(row.value)}
+        />
+      ))}
+    </div>
   );
 
-  /* Where the library sits, as one bar split by shelf and a legend under it.
-     A bar rather than a ring: the ring left most of a wide panel empty, and on
-     a phone it pushed its own legend off to one side. */
-  const distribution = (
-    <section className="panel flex flex-col gap-3.5 rounded-lg p-4 md:gap-4 md:p-4.5 xl:p-5">
-      <SectionRule
-        tone="panel"
-        icon={<TrendingUp size={phone ? 16 : 17} className="text-positive-900" />}
-        title="Distribution"
-        count={`${formatCount(totalGames)} games`}
-      />
-      <div className="flex h-3.5 gap-0.5 overflow-hidden rounded-[4px] md:h-4">
-        {shelfSlices.map((slice) => (
-          <span
-            key={slice.key}
-            className="h-full"
-            title={`${slice.label}: ${slice.value}`}
-            style={{
-              width: `${(slice.value / totalGames) * 100}%`,
-              backgroundColor: slice.color,
-              boxShadow: `0 0 9px -3px ${slice.color}`,
-            }}
+  const folders =
+    folderRows.length > 0 ? (
+      <div className="flex flex-col gap-1">
+        {folderRows.map((row) => (
+          <BarRow
+            key={row.key}
+            label={
+              <>
+                <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: row.color }} />
+                <span className="truncate">{row.name}</span>
+              </>
+            }
+            value={(row.done / row.total) * 100}
+            tone="violet"
+            figure={`${row.done}/${row.total}`}
           />
         ))}
       </div>
-      <div className="grid grid-cols-1 gap-y-2.5 md:grid-cols-2 md:gap-x-6 xl:grid-cols-1 xl:gap-y-3">
-        {shelfSlices.map((slice) => (
-          // Each row opens what it counts: a shelf's own page, Beaten in Lists,
-          // and Unshelved as a filter on Home — otherwise those games are only
-          // findable by scanning the whole library.
-          <button
-            key={slice.key}
-            type="button"
-            onClick={() => openSlice(slice.key)}
-            title={`Show ${slice.label.toLowerCase()} games`}
-            className="-mx-2 flex min-h-9 items-center gap-2.5 rounded-sm px-2 text-left transition-colors hover:bg-white/5 md:gap-3"
-          >
-            <span
-              aria-hidden
-              className="h-2.5 w-2.5 shrink-0 rounded-full"
-              style={{ backgroundColor: slice.color, boxShadow: `0 0 7px -1px ${slice.color}` }}
-            />
-            <span className="min-w-0 flex-1 truncate text-90 text-gray-800">{slice.label}</span>
-            <span className="shrink-0 text-90 font-bold tabular-nums text-gray-1000">
-              {slice.value}
-            </span>
-            <span className="w-9.5 shrink-0 text-right text-75 tabular-nums text-gray-600 md:w-10.5">
-              {Math.round((slice.value / totalGames) * 100)}%
-            </span>
-            <ChevronRight size={15} className="shrink-0 text-gray-600" />
-          </button>
-        ))}
-      </div>
-    </section>
-  );
+    ) : null;
 
-  /* Each platform: its mark in a well, its size, how many of its games are
-     finished, and a meter for how far through its awards you are. Side by side
-     on a tablet, where the panel spans the page; stacked on a phone and in the
-     right-hand column from 1280. */
-  const platforms = (
-    <section className="panel flex flex-col gap-3.5 rounded-lg p-4 md:gap-4 md:p-4.5 xl:gap-4.5 xl:p-5">
-      <SectionRule
-        tone="panel"
-        icon={<Gamepad2 size={phone ? 16 : 17} className="text-accent-900" />}
-        title="Platforms"
-      />
-      <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 md:gap-4 xl:grid-cols-1 xl:gap-4.5">
-        {platformStats.map((stat) => (
-          <div key={stat.platform} className="flex flex-col gap-2.25 md:gap-2.5">
-            <div className="flex min-h-11 items-center gap-3 xl:gap-3.5">
-              <span
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-gray-200 md:h-9.5 md:w-9.5 md:rounded-md xl:h-10 xl:w-10"
-                style={{ color: stat.config.color }}
-              >
-                <PlatformIcon platform={stat.platform} size={wide ? 20 : phone ? 18 : 19} />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-100 font-bold text-gray-1000 md:text-150">
-                  {stat.config.name}
-                </span>
-                <span className="block truncate text-75 tabular-nums text-gray-700 md:mt-0.5">
-                  {stat.count} {stat.count === 1 ? 'game' : 'games'} · {formatHours(stat.hours)}h ·{' '}
-                  {stat.completionRate}% complete
-                </span>
-              </span>
-              {/* Shown at zero as well, dimmed: one platform's row ending in a
-                  figure and the other's ending in nothing reads as a bug rather
-                  than as a score of none. */}
-              <span
-                className={cn(
-                  'flex shrink-0 items-center gap-1.5 text-90 font-bold tabular-nums md:gap-1.75 md:text-150',
-                  stat.perfectCount > 0 ? 'text-trophy-900' : 'text-gray-600',
-                )}
-                title={`${stat.perfectCount} ${trophyLabel(stat.platform)}`}
-              >
-                <TrophyBadge
-                  platform={stat.platform}
-                  size={wide ? 22 : 20}
-                  muted={stat.perfectCount === 0}
-                />
-                {stat.perfectCount}
-              </span>
-            </div>
-            <Meter
-              value={stat.completionRate}
-              color={stat.config.color}
-              label={`${stat.config.name} completion`}
-            />
-          </div>
-        ))}
-      </div>
-    </section>
-  );
+  const gameFor = (note: Note) => {
+    const linked = note.gameIds.flatMap((id) => games.find((g) => g.id === id) ?? []);
+    return linked.length === 1 ? linked[0] : null;
+  };
 
-  /* The last six games touched, newest first: the art, the name, its figures,
-     and on the right when and which shelf. */
-  const recent = (
-    <section className="panel flex flex-col gap-3.5 rounded-lg p-4 md:gap-4 md:p-4.5 xl:p-5">
-      <SectionRule
-        tone="panel"
-        icon={<Calendar size={phone ? 16 : 17} className="text-gray-800" />}
-        title="Recent"
-      />
-      <ol className="flex flex-col gap-2.5 md:gap-3">
-        {recentGames.map((g) => {
-          const shelf = permanentOf(g.collections);
-          const when = g.lastPlayedAt || g.updatedAt || g.addedAt;
+  const toughestList =
+    toughest.length > 0 ? (
+      <ul>
+        {toughest.map((note) => {
+          const game = gameFor(note);
           return (
-            <li key={g.id} className="flex min-h-11 items-center gap-3 md:gap-3.5">
-              <CoverArt
-                src={g.coverImage}
-                title={g.title}
-                className="h-8 w-14 shrink-0 rounded-sm object-cover md:h-10 md:w-18"
-              />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5 md:gap-1.75">
-                  <PlatformIcon
-                    platform={g.platform}
-                    size={phone ? 13 : 14}
-                    className="shrink-0 text-gray-600"
-                  />
-                  <h3 className="truncate text-90 font-bold text-gray-1000">{g.title}</h3>
-                </div>
-                <p className="mt-0.75 truncate text-75 tabular-nums text-gray-700">
-                  {formatHours(g.hoursPlayed)}h · {g.achievementsUnlocked}/{g.achievementsTotal} ·{' '}
-                  {completionPercent(g)}%
-                </p>
-              </div>
-              <div className="flex shrink-0 flex-col items-end gap-0.75 md:gap-1">
-                <time className="text-75 tabular-nums text-gray-600" dateTime={when}>
-                  {relativeTime(when)}
-                </time>
-                <span
-                  className={cn(
-                    'inline-flex items-center gap-1.25 text-75 font-bold md:gap-1.5',
-                    shelf ? PERMANENT_OVERLAY_CLASS[shelf] : 'text-gray-600',
-                  )}
-                >
-                  <span aria-hidden className="h-1.75 w-1.75 rounded-full bg-current" />
-                  {shelf ? collectionName(shelf, collections) : 'Unshelved'}
+            <li key={note.id} className="border-t border-gray-200 last:border-b">
+              <NavLink
+                to={`/notes/${note.id}`}
+                className="flex min-h-12 items-center gap-3 py-3 hover:bg-white/2"
+              >
+                <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] bg-violet-900">
+                  <Check size={11} strokeWidth={3.5} className="text-gray-50" />
                 </span>
-              </div>
+                <span className="min-w-0 flex-1 truncate text-100 text-gray-900">
+                  {note.title.trim() || 'Untitled'}
+                </span>
+                {game && !phone ? (
+                  <span className="flex min-w-0 max-w-[40%] items-center gap-1.5 text-75 text-gray-700">
+                    <PlatformIcon platform={game.platform} size={12} className="text-gray-700" />
+                    <span className="truncate">{game.title}</span>
+                  </span>
+                ) : null}
+                <span className="w-12 shrink-0 text-right text-75 tabular-nums text-gray-600">
+                  {formatDay(doneAt(note))}
+                </span>
+              </NavLink>
             </li>
           );
         })}
-      </ol>
-    </section>
-  );
+      </ul>
+    ) : null;
 
-  if (!phone) {
-    /* -- Wide screen: fixed panels, two columns from 1280 ------------------ */
-    return (
-      <div className="mx-auto max-w-[1760px] space-y-6 md:space-y-7 md:pb-10">
-        <PageHeader
-          title="Statistics"
-          subtitle={`${formatCount(totalGames)} games · ${formatHours(totalHours)}h`}
-        />
-
-        {wide ? (
-          <div className="grid grid-cols-2 items-start gap-4">
-            <div className="flex flex-col gap-4">
-              {overview}
-              {distribution}
-            </div>
-            <div className="flex flex-col gap-4">
-              {platforms}
-              {recent}
-            </div>
-          </div>
-        ) : (
-          <>
-            {overview}
-            {platforms}
-            {distribution}
-            {recent}
-          </>
-        )}
-      </div>
-    );
-  }
-
-  /* -- Phone: one column, in the order you choose ------------------------- */
-
-  const sections: Record<string, React.ReactNode> = {
-    headline: overview,
-    platforms,
-    distribution,
-    activity: recent,
+  const content: Record<string, React.ReactNode> = {
+    lists,
+    platforms: platformRows.length > 0 ? platforms : null,
+    folders,
+    toughest: toughestList,
   };
 
+  const periodSelect = (
+    <Select<Period>
+      chip
+      active={false}
+      aria-label="Period"
+      value={period}
+      onChange={setPeriod}
+      options={PERIODS.map((p) => ({ value: p, label: PERIOD_LABEL[p] }))}
+    />
+  );
+
   return (
-    <div className="mx-auto max-w-[1760px] space-y-6 md:space-y-7 md:pb-10">
-      {/* The reorder toggle lives in the fixed header, in place of Add: it is
-          the one control this page has, and a strip of it at the top scrolled
-          away with the figures it rearranges. */}
-      <PhoneHeaderAction>
-        <button
-          type="button"
-          onClick={() => setIsReordering((open) => !open)}
-          aria-pressed={isReordering}
-          aria-label={isReordering ? 'Done reordering' : 'Reorder sections'}
-          title={isReordering ? 'Done reordering' : 'Reorder sections'}
-          className={cn(
-            'flex h-11 w-11 items-center justify-center rounded-md transition-colors',
-            isReordering
-              ? 'bg-accent-700/16 text-accent-900'
-              : 'text-gray-800 hover:bg-white/5',
-          )}
-        >
-          <GripVertical size={19} />
-        </button>
-      </PhoneHeaderAction>
-
-      {isReordering && storedOrder?.length ? (
-        <Button
-          variant="secondary"
-          buttonStyle="outline"
-          size="l"
-          className="w-full"
-          onClick={() => updateSidebarConfig({ statsOrder: DEFAULT_STATS_ORDER })}
-        >
-          <RotateCcw size={15} />
-          Reset order
-        </Button>
-      ) : null}
-
-      {order.map((id, index) => {
-        const content = sections[id];
-        if (!content) return null;
-
-        return (
-          <section key={id} className="space-y-2">
-            {isReordering && (
-              <div className="flex items-center gap-1 rounded-md border border-dashed border-gray-400/60 bg-white/2 pl-3 pr-1">
-                <span className="eyebrow min-w-0 flex-1 truncate text-gray-700">
-                  {sectionName(id)}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => moveSection(index, -1)}
-                  disabled={index === 0}
-                  aria-label={`Move ${sectionName(id)} up`}
-                  className="flex h-11 w-11 items-center justify-center rounded-md text-gray-800 disabled:text-gray-500"
-                >
-                  <ChevronUp size={18} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => moveSection(index, 1)}
-                  disabled={index === order.length - 1}
-                  aria-label={`Move ${sectionName(id)} down`}
-                  className="flex h-11 w-11 items-center justify-center rounded-md text-gray-800 disabled:text-gray-500"
-                >
-                  <ChevronDown size={18} />
-                </button>
-              </div>
+    <div className="flex flex-col gap-6 md:gap-10">
+      {phone ? (
+        <PhoneHeaderAction>
+          {periodSelect}
+          <button
+            type="button"
+            onClick={() => setIsReordering((open) => !open)}
+            aria-pressed={isReordering}
+            aria-label={isReordering ? 'Done reordering' : 'Reorder sections'}
+            title={isReordering ? 'Done reordering' : 'Reorder sections'}
+            className={cn(
+              'flex h-11 w-11 items-center justify-center rounded-md transition-colors',
+              isReordering ? 'bg-accent-200 text-accent-900' : 'text-gray-700 hover:bg-white/5',
             )}
-            {content}
-          </section>
-        );
-      })}
+          >
+            <GripVertical size={18} />
+          </button>
+        </PhoneHeaderAction>
+      ) : (
+        <PageHeader title="Stats" action={periodSelect} />
+      )}
+
+      <div className="grid grid-cols-2 gap-2.5 md:gap-4 xl:grid-cols-4">
+        <StatTile surface="card" label="Games" value={formatCount(added.length)} />
+        <StatTile
+          surface="card"
+          label="At 100%"
+          value={formatCount(perfect.length)}
+          tone="trophy"
+          corner={<TrophyPair size={18} />}
+        />
+        <StatTile surface="card" label="Earned" value={formatCount(earned)} tone="accent" />
+        <StatTile
+          surface="card"
+          label="Your goals"
+          value={formatCount(goalsDone.length)}
+          total={formatCount(goalsInPeriod.length)}
+          tone="violet"
+        />
+      </div>
+
+      <div className="grid gap-6 md:gap-10 xl:grid-cols-2 xl:gap-x-14">
+        {order.map((id, index) => {
+          const body = content[id];
+          if (!body && !isReordering) return null;
+          return (
+            <section key={id} className="flex min-w-0 flex-col gap-3 md:gap-4">
+              <SectionLabel
+                title={sectionName(id)}
+                action={
+                  isReordering ? (
+                    <span className="-my-3 flex shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => moveSection(index, -1)}
+                        disabled={index === 0}
+                        aria-label={`Move ${sectionName(id)} up`}
+                        className="flex h-11 w-11 items-center justify-center rounded-md text-gray-800 disabled:text-gray-500"
+                      >
+                        <ChevronUp size={18} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => moveSection(index, 1)}
+                        disabled={index === order.length - 1}
+                        aria-label={`Move ${sectionName(id)} down`}
+                        className="flex h-11 w-11 items-center justify-center rounded-md text-gray-800 disabled:text-gray-500"
+                      >
+                        <ChevronDown size={18} />
+                      </button>
+                    </span>
+                  ) : undefined
+                }
+              />
+              {body}
+            </section>
+          );
+        })}
+      </div>
     </div>
   );
 };

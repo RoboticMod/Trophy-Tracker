@@ -21,6 +21,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.27.0',
+    date: '2026-12-11',
+    title: 'New Home and Stats',
+    changes: [
+      'Home shows your pinned notes, every game you are playing with its goals, and one Recent feed of trophies, finished goals, 100% games and beaten games.',
+      'Stats has four headline figures (games, at 100%, earned, your goals), then games by list, earned by platform, goals by folder and your toughest goals done. Pick All time, This year or This month.',
+      'Notes remember when they were finished. Run the schema SQL again in Supabase to save that date; notes finished before this show their last edit instead.',
+      'Goal ticks are violet. The 100% list lights gold in the sidebar, and a folder lights grey.',
+      'Closest to 100%, Up next and the completion gauges are gone.',
+    ],
+  },
+  {
     version: '0.26.1',
     date: '2026-12-10',
     title: 'Faster typing in notes',

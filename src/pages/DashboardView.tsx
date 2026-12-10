@@ -1,463 +1,293 @@
 import React, { useMemo } from 'react';
-import { NavLink } from 'react-router-dom';
-import { ChevronRight, Gamepad2, Plus, Target, Bell } from 'lucide-react';
-import { useGame } from '../context/GameContext';
+import { useNavigate } from 'react-router-dom';
+import { Gamepad2, Plus } from 'lucide-react';
+import { useGame, useNotes } from '../context/GameContext';
 import { useNotifications } from '../context/NotificationsContext';
-import { GameList } from '../components/GameGrid';
 import { CoverArt } from '../components/CoverArt';
-import { PlatformIcon } from '../components/PlatformIcon';
-import { TrophyBadge } from '../components/TrophyBadge';
-import { NotificationEntry, NotificationRow } from '../components/NotificationsPanel';
-import { aggregateCompletion, completionPercent, isPerfect } from '../lib/completion';
-import {
-  BACKLOG_COLLECTION_ID,
-  BEATEN_COLLECTION_ID,
-  COMPLETE_COLLECTION_ID,
-  PERMANENT_COLOR,
-  PLAYING_COLLECTION_ID,
-  PermanentCollectionId,
-  collectionName,
-} from '../lib/collections';
-import {
-  BACKLOG_SORT_DEFAULT,
-  BACKLOG_SORT_KEY,
-  BACKLOG_SORT_OPTIONS,
-  GameSortOption,
-  PLAYING_SORT_DEFAULT,
-  PLAYING_SORT_KEY,
-  PLAYING_SORT_OPTIONS,
-  compareGames,
-} from '../lib/sortGames';
-import { PLATFORM_IDS, UserGame } from '../types';
-import { SHELF_ICONS } from '../components/CollectionIcon';
-import { Button, EmptyState, Gauge, Meter, PageHeader, SectionRule } from '../components/ui';
-import { completionColor, completionLabel } from '../lib/rating';
-import { formatCount, formatHours, sumHours } from '../lib/format';
-import { oneOf } from '../lib/usePersistentState';
-import { useSyncedPreference } from '../lib/useSyncedPreference';
+import { MetaLine } from '../components/MetaLine';
+import { TrophyCount } from '../components/TrophyCount';
+import { awardNounFor } from '../components/TrophyBadge';
+import { NoteTile } from '../components/notes/NoteTile';
+import { isPerfect, completionPercent, meterTone } from '../lib/completion';
+import { BEATEN_COLLECTION_ID, PLAYING_COLLECTION_ID } from '../lib/collections';
+import { compareGames } from '../lib/sortGames';
+import { Note, byRecent, doneAt, isGoal, isNoteDone } from '../lib/notes';
+import { UserGame } from '../types';
+import { Button, EmptyState, Meter, PageHeader, SectionLabel } from '../components/ui';
+import { formatDay, formatHours, formatLastPlayed } from '../lib/format';
 import { useIsPhone } from '../lib/useMediaQuery';
 import { cn } from '../lib/cn';
 
-/** Cards in Now playing; the rest are a tap away on Playing. */
-const NOW_PLAYING_COUNT = 3;
-/** Cards in Up next. */
-const UP_NEXT_COUNT = 5;
-/** Rows in Closest to 100% and in Recent unlocks. */
-const PANEL_ROWS = 5;
-/** Awards left at which a game's meter turns gold in Closest to 100%. */
-const NEARLY_DONE = 2;
+/** Rows in Recent. */
+const RECENT_ROWS = 10;
 
-const PlayingIcon = SHELF_ICONS[PLAYING_COLLECTION_ID];
-const BacklogIcon = SHELF_ICONS[BACKLOG_COLLECTION_ID];
+type RecentKind = 'trophy' | 'goal' | 'perfect' | 'beaten';
 
-/** Each platform with games in the set, and how many. */
-const platformSplit = (subset: UserGame[]) =>
-  PLATFORM_IDS.map((platform) => ({
-    platform,
-    count: subset.filter((g) => g.platform === platform).length,
-  })).filter((entry) => entry.count > 0);
+interface RecentItem {
+  id: string;
+  kind: RecentKind;
+  at: string;
+  text: string;
+  /** The game it concerns, after a "·". */
+  game?: string;
+  onOpen: () => void;
+}
 
-const awardsLeft = (game: UserGame) =>
-  Math.max(0, game.achievementsTotal - game.achievementsUnlocked);
+const CHIP_LABEL: Record<RecentKind, string> = {
+  trophy: 'Trophy',
+  goal: 'Goal',
+  perfect: '100%',
+  beaten: 'Beaten',
+};
 
-/** The page a section previews, at the end of its rule. */
-const SectionLink: React.FC<{ to: string; children: React.ReactNode }> = ({ to, children }) => (
-  <NavLink
-    to={to}
-    className="inline-flex h-8 shrink-0 items-center gap-0.5 rounded-control pl-1 text-75 font-bold text-accent-900 transition-colors hover:text-accent-1000"
-  >
-    {children}
-    <ChevronRight size={14} />
-  </NavLink>
-);
+const CHIP_CLASS: Record<RecentKind, string> = {
+  trophy: 'bg-accent-200 text-accent-900',
+  goal: 'bg-violet-100 text-violet-900',
+  perfect: 'bg-trophy-100 text-trophy-900',
+  beaten: 'bg-positive-100 text-positive-900',
+};
 
-/** A titled panel: the rule, then its rows. */
-const Panel: React.FC<{
-  icon: React.ReactNode;
-  title: string;
-  children: React.ReactNode;
-}> = ({ icon, title, children }) => (
-  <section className="panel flex min-w-0 flex-col gap-3 rounded-lg p-4 md:p-4.5">
-    <SectionRule tone="panel" icon={icon} title={title} />
-    {children}
-  </section>
-);
-
-/** A section with nothing in it yet: one line, no more. */
-const SectionEmpty: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <p className="py-2 text-75 text-gray-600">{children}</p>
-);
+/** Goals linked to a game: done, and how many. */
+type GoalTally = { done: number; total: number };
 
 /**
- * The four shelves as rows, each the way to its page — 100% first and in gold,
- * then Beaten, Playing and Backlog. Beaten has no page of its own and opens as
- * a list.
- *
- * The rows draw no box of their own: a phone puts them in a panel under the
- * gauge, a wide screen inside the completion panel beside it.
+ * One Playing game: art, title with its count, a 3px meter, then hours and
+ * when it was last played, with violet "Goals 1/2" at the end.
  */
-const ShelfRows: React.FC<{
-  rows: {
-    shelf: PermanentCollectionId;
-    label: string;
-    to: string;
-    games: UserGame[];
-    gold?: boolean;
-  }[];
-  className?: string;
-}> = ({ rows, className }) => (
-  <div className={cn('divide-y divide-gray-200 overflow-hidden', className)}>
-    {rows.map(({ shelf, label, to, games, gold }) => {
-      const Icon = SHELF_ICONS[shelf];
-      const color = PERMANENT_COLOR[shelf];
-      return (
-        <NavLink
-          key={shelf}
-          to={to}
-          className={cn(
-            // Rounded like the box around it at the ends, so the 100% row's
-            // gold ring follows the corners instead of being clipped by them.
-            'relative flex min-h-15 items-center gap-3 px-3.5 py-2.5 transition-colors first:rounded-t-[inherit] last:rounded-b-[inherit] active:bg-white/5',
-            // The 100% row is gold the way a finished card is. An inset ring,
-            // not a border, so it sits inside the dividers without making this
-            // row a pixel taller than its neighbours.
-            gold
-              ? 'overflow-hidden bg-trophy-100/40 ring-1 ring-inset ring-trophy-700/55'
-              : 'hover:bg-white/3',
-          )}
-        >
-          {gold ? (
-            <>
-              <span aria-hidden className="trophy-spot" />
-              <span aria-hidden className="trophy-sweep" />
-            </>
-          ) : null}
-          <span
-            aria-hidden
-            className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-md"
-            style={{ backgroundColor: `color-mix(in srgb, ${color} 16%, transparent)`, color }}
-          >
-            <Icon size={18} />
-          </span>
-          <span className="relative min-w-0 flex-1">
-            <span className="block truncate text-150 font-bold tracking-tight text-gray-1000">
-              {label}
-            </span>
-            <span className="mt-0.5 flex items-center gap-3 text-75 tabular-nums text-gray-700">
-              {platformSplit(games).map(({ platform, count }) => (
-                <span key={platform} className="flex items-center gap-1.25">
-                  {gold ? (
-                    <TrophyBadge platform={platform} size={14} />
-                  ) : (
-                    <PlatformIcon platform={platform} size={13} className="text-gray-600" />
-                  )}
-                  {count}
-                </span>
-              ))}
-            </span>
-          </span>
-          <span
-            className={cn(
-              'relative text-400 font-bold leading-none tabular-nums',
-              gold ? 'text-trophy-900' : 'text-gray-1000',
-            )}
-          >
-            {games.length}
-          </span>
-          <ChevronRight size={18} className="relative shrink-0 text-gray-600" />
-        </NavLink>
-      );
-    })}
-  </div>
-);
-
-/**
- * One game in Closest to 100%: its art, its name and meter, and how many
- * awards it has left. The meter turns gold with two or fewer to go.
- */
-const ClosestRow: React.FC<{ game: UserGame; onOpen: () => void }> = ({ game, onOpen }) => {
-  const left = awardsLeft(game);
-  const near = left <= NEARLY_DONE;
-  return (
+const PlayingRow: React.FC<{
+  game: UserGame;
+  goals?: GoalTally;
+  phone: boolean;
+  onOpen: () => void;
+}> = ({ game, goals, phone, onOpen }) => (
+  <li className="border-t border-gray-200 last:border-b">
     <button
       type="button"
       onClick={onOpen}
-      className="group flex w-full items-center gap-3 rounded-md border border-gray-200 bg-black/25 p-2.5 text-left transition-colors hover:border-gray-300 hover:bg-gray-200"
+      className="group flex w-full items-center gap-4 py-3.5 text-left md:gap-4 md:py-3.5"
     >
       <CoverArt
         src={game.coverImage}
         title={game.title}
-        className="h-11 w-[4.9rem] shrink-0 rounded-sm object-cover"
+        className={cn(
+          'shrink-0 rounded-md bg-gray-200 object-cover',
+          phone ? 'h-9 w-16' : 'h-15.75 w-28',
+        )}
       />
-      <span className="min-w-0 flex-1 space-y-1.5">
-        <span className="flex min-w-0 items-center gap-2">
-          <PlatformIcon platform={game.platform} size={13} className="shrink-0 text-gray-600" />
-          <span className="truncate text-90 font-bold text-gray-900 group-hover:text-accent-900">
+      <span className="flex min-w-0 flex-1 flex-col gap-2">
+        <span className="flex min-w-0 items-center gap-3">
+          <span className="min-w-0 flex-1 truncate text-150 font-bold text-gray-1000 group-hover:text-accent-900">
             {game.title}
           </span>
+          {game.achievementsTotal > 0 ? <TrophyCount game={game} /> : null}
         </span>
-        <Meter
-          value={completionPercent(game)}
-          tone={near ? 'trophy' : 'accent'}
-          label={`${game.title} progress`}
-        />
-      </span>
-      <span className="shrink-0 text-right">
-        <span
-          className={cn(
-            'block text-300 font-bold leading-none tabular-nums',
-            near ? 'text-trophy-900' : 'text-gray-1000',
-          )}
-        >
-          {left}
+        <Meter value={completionPercent(game)} tone={meterTone(game)} size="s" label={`${game.title} progress`} />
+        <span className="flex min-w-0 items-center gap-3">
+          <MetaLine
+            platform={game.platform}
+            className="flex-1"
+            parts={[
+              phone || !game.hoursPlayed ? null : `${formatHours(game.hoursPlayed)} h`,
+              formatLastPlayed(game.lastPlayedAt),
+            ]}
+          />
+          {goals && goals.total > 0 ? (
+            <span className="shrink-0 text-75 font-bold tabular-nums text-violet-900">
+              Goals {goals.done}/{goals.total}
+            </span>
+          ) : null}
         </span>
-        <span className="mt-1 block text-50 text-gray-600">left</span>
       </span>
     </button>
-  );
-};
+  </li>
+);
+
+/** One event in Recent: a chip of fixed width, the text, the day. */
+const RecentRow: React.FC<{ item: RecentItem }> = ({ item }) => (
+  <li className="border-t border-gray-200 last:border-b">
+    <button
+      type="button"
+      onClick={item.onOpen}
+      className="flex min-h-13 w-full items-center gap-3 py-3 text-left hover:bg-white/2"
+    >
+      <span
+        className={cn(
+          'inline-flex h-5.5 w-15 shrink-0 items-center justify-center rounded-sm text-75 font-bold',
+          CHIP_CLASS[item.kind],
+        )}
+      >
+        {CHIP_LABEL[item.kind]}
+      </span>
+      <span className="min-w-0 flex-1 truncate text-100 text-gray-900">
+        {item.text}
+        {item.game ? (
+          <>
+            <span className="text-gray-600"> · </span>
+            {item.game}
+          </>
+        ) : null}
+      </span>
+      <span className="shrink-0 text-75 tabular-nums text-gray-600">{formatDay(item.at)}</span>
+    </button>
+  </li>
+);
 
 /**
- * Home: a summary of the library. The full grid is Library's.
+ * Home: pinned notes, what you are playing, and what happened lately.
  *
- * Top to bottom on a wide screen: what you are playing beside how complete the
- * library is, then the games closest to 100% beside what was unlocked lately,
- * then what is next in the backlog. A phone stacks the same sections, gauge
- * first.
+ * A wide screen puts Now playing and Recent side by side under the pins; a
+ * phone stacks them, the pins becoming a sideways row.
  */
 export const DashboardView: React.FC = () => {
-  const { games, collections, loading, goToGame, setIsQuickAddOpen } = useGame();
+  const { games, loading, goToGame, setIsQuickAddOpen } = useGame();
+  const { notes } = useNotes();
   const { notifications } = useNotifications();
   const phone = useIsPhone();
+  const navigate = useNavigate();
 
-  // The Playing and Backlog pages' own order, so "the first three" and "the
-  // first five" are the ones those pages show first.
-  const [playingSort] = useSyncedPreference<GameSortOption>(
-    PLAYING_SORT_KEY,
-    PLAYING_SORT_DEFAULT,
-    oneOf(PLAYING_SORT_OPTIONS),
-  );
-  const [backlogSort] = useSyncedPreference<GameSortOption>(
-    BACKLOG_SORT_KEY,
-    BACKLOG_SORT_DEFAULT,
-    oneOf(BACKLOG_SORT_OPTIONS),
-  );
+  const pinned = useMemo(() => notes.filter((n) => n.pinned).sort(byRecent), [notes]);
 
-  const shelved = useMemo(() => {
-    const on = (id: string) => games.filter((g) => g.collections?.includes(id));
-    return {
-      playing: on(PLAYING_COLLECTION_ID),
-      backlog: on(BACKLOG_COLLECTION_ID),
-      beaten: on(BEATEN_COLLECTION_ID),
-      perfect: games.filter(isPerfect),
-    };
-  }, [games]);
-
-  const nowPlaying = useMemo(
-    () =>
-      [...shelved.playing]
-        .sort((a, b) => compareGames(a, b, playingSort) || a.title.localeCompare(b.title))
-        .slice(0, NOW_PLAYING_COUNT),
-    [shelved.playing, playingSort],
-  );
-
-  const upNext = useMemo(
-    () =>
-      [...shelved.backlog]
-        .sort((a, b) => compareGames(a, b, backlogSort) || a.title.localeCompare(b.title))
-        .slice(0, UP_NEXT_COUNT),
-    [shelved.backlog, backlogSort],
-  );
-
-  /** Fewest awards left first; 100% games and games with no list left out. */
-  const closest = useMemo(
+  const playing = useMemo(
     () =>
       games
-        .filter((g) => g.achievementsTotal > 0 && !isPerfect(g))
-        .sort(
-          (a, b) =>
-            awardsLeft(a) - awardsLeft(b) ||
-            completionPercent(b) - completionPercent(a) ||
-            a.title.localeCompare(b.title),
-        )
-        .slice(0, PANEL_ROWS),
+        .filter((g) => g.collections?.includes(PLAYING_COLLECTION_ID))
+        .sort((a, b) => compareGames(a, b, 'recent') || a.title.localeCompare(b.title)),
     [games],
   );
 
-  /** Newest first, for games still in the library. */
+  /** Each game's goals, for "Goals 1/2" on its row. */
+  const goalsByGame = useMemo(() => {
+    const tally = new Map<string, GoalTally>();
+    for (const note of notes) {
+      if (!isGoal(note)) continue;
+      const done = isNoteDone(note);
+      for (const id of note.gameIds) {
+        const entry = tally.get(id) ?? { done: 0, total: 0 };
+        entry.total += 1;
+        if (done) entry.done += 1;
+        tally.set(id, entry);
+      }
+    }
+    return tally;
+  }, [notes]);
+
+  /** Awards from the bell, goals finished, and games beaten — newest first. */
   const recent = useMemo(() => {
     const byId = new Map(games.map((g) => [g.id, g]));
-    return [...notifications]
+    const items: RecentItem[] = [];
+
+    for (const n of notifications) {
+      const game = byId.get(n.gameId);
+      if (!game) continue;
+      const gained = n.to - n.from;
+      items.push(
+        n.completed
+          ? { id: n.id, kind: 'perfect', at: n.at, text: game.title, onOpen: () => goToGame(game.id) }
+          : {
+              id: n.id,
+              kind: 'trophy',
+              at: n.at,
+              text: `+${gained} ${awardNounFor(game.platform, gained).toLowerCase()}`,
+              game: game.title,
+              onOpen: () => goToGame(game.id),
+            },
+      );
+    }
+
+    const goalGame = (note: Note) => {
+      const linked = note.gameIds.flatMap((id) => byId.get(id) ?? []);
+      return linked.length === 1 ? linked[0].title : linked.length > 1 ? `${linked.length} games` : undefined;
+    };
+    for (const note of notes) {
+      if (!isGoal(note) || !isNoteDone(note)) continue;
+      items.push({
+        id: `goal-${note.id}`,
+        kind: 'goal',
+        at: doneAt(note),
+        text: note.title.trim() || 'Untitled',
+        game: goalGame(note),
+        onOpen: () => navigate(`/notes/${note.id}`),
+      });
+    }
+
+    // A beaten game's date is its "Date completed", when one was given.
+    for (const game of games) {
+      if (!game.completedAt || isPerfect(game) || !game.collections?.includes(BEATEN_COLLECTION_ID)) continue;
+      items.push({
+        id: `beaten-${game.id}`,
+        kind: 'beaten',
+        at: game.completedAt,
+        text: game.title,
+        onOpen: () => goToGame(game.id),
+      });
+    }
+
+    return items
       .sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime())
-      .flatMap<NotificationEntry>((note) => {
-        const game = byId.get(note.gameId);
-        return game ? [{ note, game, gained: note.to - note.from }] : [];
-      })
-      .slice(0, PANEL_ROWS);
-  }, [notifications, games]);
+      .slice(0, RECENT_ROWS);
+  }, [notifications, notes, games, goToGame, navigate]);
 
-  /**
-   * The gauge measures what you are actually working through: the queue, the
-   * games in progress, and the ones already finished.
-   *
-   * What it leaves out is everything you have walked away from — a game on no
-   * shelf, or on a list of your own for something you stopped playing. Those
-   * are not progress waiting to be made, and averaging them in only ever drags
-   * the arc down.
-   */
-  const gaugeGames = useMemo(
-    () =>
-      games.filter(
-        (g) =>
-          g.collections?.includes(BACKLOG_COLLECTION_ID) ||
-          g.collections?.includes(PLAYING_COLLECTION_ID) ||
-          g.collections?.includes(BEATEN_COLLECTION_ID) ||
-          isPerfect(g),
-      ),
-    [games],
-  );
-  const completion = aggregateCompletion(gaugeGames).percent;
-  const libraryTotals = aggregateCompletion(games);
+  const empty = !loading && games.length === 0 && notes.length === 0;
 
-  const shelfRows: React.ComponentProps<typeof ShelfRows>['rows'] = [
-    {
-      shelf: COMPLETE_COLLECTION_ID,
-      label: '100%',
-      to: '/library?list=complete',
-      games: shelved.perfect,
-      gold: true,
-    },
-    {
-      shelf: BEATEN_COLLECTION_ID,
-      label: collectionName(BEATEN_COLLECTION_ID, collections),
-      to: '/library?list=beaten',
-      games: shelved.beaten,
-    },
-    {
-      shelf: PLAYING_COLLECTION_ID,
-      label: collectionName(PLAYING_COLLECTION_ID, collections),
-      to: '/library?list=playing',
-      games: shelved.playing,
-    },
-    {
-      shelf: BACKLOG_COLLECTION_ID,
-      label: collectionName(BACKLOG_COLLECTION_ID, collections),
-      to: '/library?list=backlog',
-      games: shelved.backlog,
-    },
-  ];
+  const pinnedSection =
+    pinned.length > 0 ? (
+      <section className="flex flex-col gap-3.5 md:gap-4">
+        <SectionLabel title="Pinned" link={phone ? undefined : { to: '/notes', label: 'All notes' }} />
+        {phone ? (
+          <div className="scroll-row -mx-4 flex gap-3 px-4">
+            {pinned.map((note) => (
+              <NoteTile key={note.id} note={note} className="w-55 shrink-0" />
+            ))}
+          </div>
+        ) : (
+          <div className="grid grid-cols-3 gap-4">
+            {pinned.map((note) => (
+              <NoteTile key={note.id} note={note} />
+            ))}
+          </div>
+        )}
+      </section>
+    ) : null;
 
-  const gauge = (
-    <Gauge
-      layout="inline"
-      hero
-      label="Library completion"
-      fraction={completion / 100}
-      value={String(completion)}
-      suffix="%"
-      verdict={completionLabel(completion)}
-      color={completionColor(completion)}
-      caption={`${formatCount(gaugeGames.length)} games`}
-      size={phone ? 104 : 96}
-    />
-  );
-
-  const nowPlayingSection = (
-    <section className="flex min-w-0 flex-col gap-3 md:gap-4">
-      <SectionRule
-        icon={<PlayingIcon className="text-accent-900" size={phone ? 15 : 17} />}
+  const playingSection = (
+    <section className="flex min-w-0 flex-col gap-3.5 md:gap-4">
+      <SectionLabel
         title="Now playing"
-        count={shelved.playing.length > 0 ? shelved.playing.length : undefined}
-        action={
-          shelved.playing.length > 0 ? (
-            <SectionLink to="/library?list=playing">
-              {collectionName(PLAYING_COLLECTION_ID, collections)}
-            </SectionLink>
-          ) : undefined
-        }
+        link={phone || playing.length === 0 ? undefined : { to: '/library?list=playing', label: 'Playing' }}
       />
-      {nowPlaying.length > 0 ? (
-        <GameList games={nowPlaying} hidePlatform={phone} columns={phone ? 'strip' : 'three'} />
+      {playing.length > 0 ? (
+        <ul>
+          {playing.map((game) => (
+            <PlayingRow
+              key={game.id}
+              game={game}
+              goals={goalsByGame.get(game.id)}
+              phone={phone}
+              onOpen={() => goToGame(game.id)}
+            />
+          ))}
+        </ul>
       ) : (
-        <SectionEmpty>Nothing in progress</SectionEmpty>
+        <p className="border-y border-gray-200 py-4 text-90 text-gray-600">Nothing in progress</p>
       )}
     </section>
   );
 
-  const closestPanel = (
-    <Panel
-      icon={<Target size={phone ? 15 : 16} className="text-accent-900" />}
-      title="Closest to 100%"
-    >
-      {closest.length > 0 ? (
-        <div className="space-y-2">
-          {closest.map((game) => (
-            <ClosestRow key={game.id} game={game} onOpen={() => goToGame(game.id)} />
+  const recentSection =
+    recent.length > 0 ? (
+      <section className="flex min-w-0 flex-col gap-3.5 md:gap-4">
+        <SectionLabel title="Recent" />
+        <ul>
+          {recent.map((item) => (
+            <RecentRow key={item.id} item={item} />
           ))}
-        </div>
-      ) : (
-        <SectionEmpty>Nothing left to chase</SectionEmpty>
-      )}
-    </Panel>
-  );
-
-  // From the bell's notifications, so per device and kept 30 days, as they are.
-  const recentPanel = (
-    <Panel icon={<Bell size={phone ? 15 : 16} className="text-accent-900" />} title="Recent unlocks">
-      {recent.length > 0 ? (
-        <div className="space-y-2">
-          {recent.map((entry) => (
-            <NotificationRow
-              key={entry.note.id}
-              entry={entry}
-              unread={!entry.note.read}
-              onOpen={() => goToGame(entry.game.id)}
-            />
-          ))}
-        </div>
-      ) : (
-        <SectionEmpty>Nothing unlocked lately</SectionEmpty>
-      )}
-    </Panel>
-  );
-
-  // Backlog cards keep their greyscale: the card does that from the shelf.
-  const upNextSection =
-    upNext.length > 0 ? (
-      <section className="flex flex-col gap-3 md:gap-4">
-        <SectionRule
-          icon={<BacklogIcon className="text-gray-700" size={phone ? 15 : 17} />}
-          title="Up next from backlog"
-          count={shelved.backlog.length}
-          action={
-            <SectionLink to="/library?list=backlog">
-              {collectionName(BACKLOG_COLLECTION_ID, collections)}
-            </SectionLink>
-          }
-        />
-        <GameList games={upNext} hidePlatform={phone} />
+        </ul>
       </section>
     ) : null;
 
-  const empty = !loading && games.length === 0;
-
   return (
-    <div className="mx-auto max-w-[1760px] space-y-6 md:space-y-7 md:pb-10">
-      {/* The link is a page action, so a phone shows it too (PageHeader drops
-          only the title there). */}
-      <PageHeader
-        title="Home"
-        subtitle={`${formatCount(games.length)} games · ${formatCount(libraryTotals.unlocked)} of ${formatCount(libraryTotals.unlockable)} awards · ${formatHours(sumHours(games))}h played`}
-        action={
-          <NavLink
-            to="/library"
-            className="inline-flex h-9 items-center gap-1 rounded-control px-1 text-90 font-bold text-accent-900 transition-colors hover:text-accent-1000"
-          >
-            Open library
-            <ChevronRight size={16} />
-          </NavLink>
-        }
-      />
+    <div className="flex flex-col gap-7 md:gap-10">
+      <PageHeader title="Home" />
 
       {empty ? (
         <EmptyState
@@ -470,34 +300,13 @@ export const DashboardView: React.FC = () => {
             </Button>
           }
         />
-      ) : phone ? (
-        <>
-          <section className="panel rounded-lg p-4">{gauge}</section>
-          <ShelfRows rows={shelfRows} className="panel rounded-lg" />
-          {nowPlayingSection}
-          {recentPanel}
-          {closestPanel}
-          {upNextSection}
-        </>
       ) : (
         <>
-          {/* Now playing | Library completion, side by side from 1280. Below
-              that Now playing takes the width, and the completion panel under
-              it lays its gauge beside its shelf rows from 1024. */}
-          <div className="grid gap-5 2xl:grid-cols-[minmax(0,1fr)_24rem] 2xl:gap-6">
-            {nowPlayingSection}
-            <section className="panel grid gap-4 rounded-lg p-4.5 lg:grid-cols-[auto_minmax(0,1fr)] lg:items-center 2xl:grid-cols-1 2xl:items-stretch">
-              {gauge}
-              <ShelfRows rows={shelfRows} className="rounded-md border border-gray-200" />
-            </section>
+          {pinnedSection}
+          <div className="grid gap-7 md:gap-10 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] xl:gap-12">
+            {playingSection}
+            {recentSection}
           </div>
-
-          <div className="grid gap-5 lg:grid-cols-2 xl:gap-6">
-            {closestPanel}
-            {recentPanel}
-          </div>
-
-          {upNextSection}
         </>
       )}
     </div>

@@ -57,7 +57,16 @@ export interface Note {
   pinned: boolean;
   createdAt: string;
   updatedAt: string;
+  /**
+   * When the note last became done, set and cleared by `GameContext.updateNote`
+   * on the crossing. Notes finished before 0.27.0 have none: read `doneAt`.
+   */
+  completedAt?: string;
 }
+
+/** When a done note was finished: its completion time, else its last edit. */
+export const doneAt = (note: Pick<Note, 'completedAt' | 'updatedAt'>): string =>
+  note.completedAt ?? note.updatedAt;
 
 export const newId = (): string =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -102,6 +111,14 @@ export function noteChecks(note: Pick<Note, 'blocks'>): { done: number; total: n
   }
   return { done, total };
 }
+
+/**
+ * Whether a note counts as a goal in the figures (Home's "Goals 1/2", Stats):
+ * it has something to tick, or it was marked done. A reference note — a
+ * loadout, a route — is not one.
+ */
+export const isGoal = (note: Pick<Note, 'blocks' | 'status'>): boolean =>
+  note.status === 'done' || note.blocks.some((block) => block.type === 'check');
 
 /** Done by status, or by every checklist item being ticked. */
 export function isNoteDone(note: Pick<Note, 'blocks' | 'status'>): boolean {
@@ -292,6 +309,7 @@ export function repairNote(raw: unknown): Note | null {
     pinned: n.pinned === true,
     createdAt: typeof n.createdAt === 'string' ? n.createdAt : now,
     updatedAt: typeof n.updatedAt === 'string' ? n.updatedAt : now,
+    completedAt: typeof n.completedAt === 'string' && n.completedAt ? n.completedAt : undefined,
   };
 }
 

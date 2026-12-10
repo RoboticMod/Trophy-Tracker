@@ -10,13 +10,13 @@ interface MeterProps {
   className?: string;
   /** Paints the fill with a raw colour, for per-platform breakdowns. */
   color?: string;
-  /** 8px rather than 6, for the one meter a dialog is built around. */
-  size?: 'm' | 'l';
+  /** 3px in a list row, 6px by default, 8px for the one meter a dialog is built around. */
+  size?: 's' | 'm' | 'l';
 }
 
 const TONE: Record<NonNullable<MeterProps['tone']>, string> = {
   accent: 'bg-accent-700',
-  trophy: 'bg-trophy-900',
+  trophy: 'bg-trophy-700',
   positive: 'bg-positive-700',
   violet: 'bg-violet-900',
 };
@@ -24,7 +24,7 @@ const TONE: Record<NonNullable<MeterProps['tone']>, string> = {
 /** Matching bloom per tone, so the fill reads as lit rather than painted. */
 const TONE_GLOW: Record<NonNullable<MeterProps['tone']>, string> = {
   accent: 'shadow-[0_0_9px_-2px_var(--color-accent-700)]',
-  trophy: 'shadow-[0_0_9px_-2px_var(--color-trophy-900)]',
+  trophy: 'shadow-[0_0_9px_-2px_var(--color-trophy-700)]',
   positive: 'shadow-[0_0_9px_-2px_var(--color-positive-700)]',
   violet: 'shadow-[0_0_9px_-2px_var(--color-violet-900)]',
 };
@@ -54,7 +54,7 @@ export const Meter: React.FC<MeterProps> = ({
       aria-valuemax={100}
       aria-label={label}
       className={cn(
-        size === 'l' ? 'h-2' : 'h-1.5',
+        size === 'l' ? 'h-2' : size === 's' ? 'h-0.75' : 'h-1.5',
         'w-full overflow-hidden rounded-full',
         'bg-gray-300/60 shadow-[inset_0_1px_2px_rgb(0_0_0/0.5)]',
         className,

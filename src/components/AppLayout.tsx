@@ -79,12 +79,16 @@ const ActiveRule: React.FC = () => (
   />
 );
 
-/** A sidebar row: icon or dot, then a label. 40px for tabs, 36px for lists. */
+/**
+ * A sidebar row: icon or dot, then a label. 40px for tabs, 36px for lists.
+ * Lit in accent, except 100% (gold) and a folder (a quiet grey: its dot
+ * already carries the colour).
+ */
 const SideLink: React.FC<{
   to: string;
   active: boolean;
   tall?: boolean;
-  tone?: 'trophy';
+  tone?: 'trophy' | 'folder';
   children: React.ReactNode;
 }> = ({ to, active, tall, tone, children }) => (
   <NavLink
@@ -94,7 +98,11 @@ const SideLink: React.FC<{
       'flex items-center gap-3 rounded-control px-3 text-90 transition-colors',
       tall ? 'h-10' : 'h-9',
       active
-        ? 'bg-accent-200 font-bold text-accent-900'
+        ? tone === 'trophy'
+          ? 'bg-trophy-100 font-bold text-trophy-900'
+          : tone === 'folder'
+            ? 'bg-gray-200 font-bold text-gray-900'
+            : 'bg-accent-200 font-bold text-accent-900'
         : tone === 'trophy'
           ? 'text-trophy-900 hover:bg-white/5'
           : 'text-gray-800 hover:bg-white/5 hover:text-gray-1000',
@@ -323,7 +331,12 @@ export const AppLayout: React.FC = () => {
             <div className="flex flex-col gap-0.5">
               <span className="eyebrow px-3 pb-1.5 text-gray-600">Folders</span>
               {folders.map((folder) => (
-                <SideLink key={folder.id} to={`/library?list=${folder.id}`} active={listParam === folder.id}>
+                <SideLink
+                  key={folder.id}
+                  to={`/library?list=${folder.id}`}
+                  active={listParam === folder.id}
+                  tone="folder"
+                >
                   <span
                     aria-hidden
                     className="mx-1 h-2 w-2 shrink-0 rounded-full"
@@ -365,7 +378,7 @@ export const AppLayout: React.FC = () => {
         {/* Phone header ---------------------------------------------------- */}
         {desktop ? null : (
           <header className="fixed inset-x-0 top-0 z-30 border-b border-gray-200 bg-gray-100/96 pt-[env(safe-area-inset-top)]">
-            <div className="flex h-14 items-center gap-1 pl-1 pr-2">
+            <div className="flex h-15 items-center gap-1 pl-1 pr-2">
               {deep ? (
                 <button
                   type="button"
@@ -379,7 +392,7 @@ export const AppLayout: React.FC = () => {
               ) : null}
               <h1
                 className={cn(
-                  'min-w-0 flex-1 truncate text-250 font-bold tracking-tight text-gray-1000',
+                  'min-w-0 flex-1 truncate text-500 font-bold tracking-tight text-gray-1000',
                   !deep && 'pl-3',
                 )}
               >
@@ -402,9 +415,9 @@ export const AppLayout: React.FC = () => {
             desktop
               ? flush
                 ? 'overflow-hidden'
-                : 'pb-12 pt-8'
+                : 'pb-16 pt-10'
               : cn(
-                  'px-4 pt-[calc(4.25rem+env(safe-area-inset-top))]',
+                  'px-4 pt-[calc(4.5rem+env(safe-area-inset-top))]',
                   hideBottomBar
                     ? 'pb-[calc(5rem+env(safe-area-inset-bottom))]'
                     : 'pb-[calc(5.5rem+env(safe-area-inset-bottom))]',

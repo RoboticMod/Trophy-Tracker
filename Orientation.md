@@ -22,10 +22,10 @@ Four fixed tabs: **Home · Notes · Library · Stats** ([`lib/navigation.ts`](sr
 
 | Path | File | What it is |
 |---|---|---|
-| `/` | `pages/DashboardView.tsx` | Home: Now playing, completion, Closest to 100%, Recent unlocks, Up next |
+| `/` | `pages/DashboardView.tsx` | Home: Pinned notes, Now playing rows, Recent feed (trophies, goals, 100%, beaten) |
 | `/notes`, `/notes/:id` | `pages/NotesView.tsx` | Notes list and the note editor; `/notes/new?game=&folder=` makes one |
 | `/library?list=` | `pages/LibraryView.tsx` | Every game; `list` = `playing·backlog·beaten·complete·unshelved·<folder id>` |
-| `/stats` | `pages/StatsView.tsx` | Four panels of metrics |
+| `/stats` | `pages/StatsView.tsx` | Period (`stats-period`), four tiles, four bar sections (`statsOrder`) |
 | `/settings` | `pages/SettingsView.tsx` | From the account menu; `?section=<id>` opens one group |
 | `/setup` | `pages/SetupView.tsx` | Where a brand-new account lands |
 
@@ -56,15 +56,16 @@ Library's `?list=complete` filters by `isPerfect`, not by the shelf.
 **Notes** ([`lib/notes.ts`](src/lib/notes.ts), all rules, no React): one
 `notes` row per note — `title`, `blocks jsonb`, `game_ids text[]`,
 `collection_ids text[]`, `status` (`idea·active·done`), `difficulty`
-(`easy·hard·brutal`·null), `pinned`, timestamps. Blocks: `text`, `heading`,
+(`easy·hard·brutal`·null), `pinned`, timestamps, `completed_at` (set/cleared
+by `updateNote` on the done crossing; `doneAt` falls back to `updatedAt`). Blocks: `text`, `heading`,
 `check`, `counter` (value, optional goal and step), `progress` (0–100),
 `trophies` (a gameId; reads the game's live count, stores no copy), `youtube`
 (videoId, start, stamps), `callout` (info·missable), `spoiler`, `toggle`,
 `divider`. `repairNote` fixes anything read from the DB or a backup.
 
-- **A goal is a note.** Progress = ticked `check` blocks / all `check` blocks
-  (`noteChecks`); done when `status` is done or every check is ticked
-  (`isNoteDone`). Counters' goals do not count toward it.
+- **A goal is a note** with a check block or status done (`isGoal`). Progress =
+  ticked / all `check` blocks (`noteChecks`); done when `status` is done or
+  every check is ticked (`isNoteDone`). Counters' goals do not count.
 - An empty note (no title, games, folders or words) is deleted when you leave it.
 
 ## Data flow
@@ -123,7 +124,11 @@ goal counters, spoilers). Folder dots are never gold.
 - **Class strings must be literal.** Tailwind v4 scans source text.
 - **`cn` joins, it does not merge.** A variant is a prop, never an outside override.
 - Primitives live in [`components/ui/`](src/components/ui), re-exported from
-  `index.ts`. `Meter` tones: accent, trophy, positive, violet.
+  `index.ts`. `Meter` tones: accent, trophy, positive, violet; sizes s·m·l.
+- **Shared pieces (Phase 4):** `PageHeader` (28px H1, icon tile, count, one
+  control), `SectionLabel`, rows with a `gray-200` line above each and below
+  the last, `meterTone(game)` (gold 100%, green Beaten, else blue),
+  `TrophyCount`, `MetaLine`, `RatingChip`, `NoteTile`, `StatTile surface="card"`.
 
 ## Shell
 
@@ -132,7 +137,7 @@ goal counters, spoilers). Folder dots are never gold.
   box for games and notes ([`GlobalSearch`](src/components/GlobalSearch.tsx));
   the four tabs; **Lists** (the shelves, 100% in gold); **Folders** (colour
   dots). Account menu, bell and sync at the foot. No counts.
-- **Below 1024: the phone layout.** 56px header: back on deeper pages (a note,
+- **Below 1024: the phone layout.** 60px header (22px title): back on deeper pages (a note,
   a filtered list, Settings) + title, the page's slot (`PhoneHeaderAction`), the
   account avatar (Sync now, Settings, Log out) and **+**. 60px bottom bar, the
   four tabs. On a note the bar is replaced by its block bar.
@@ -178,13 +183,12 @@ action costs, or something you must do.
 - **100% treatment, wherever a finished game appears**: a still
   `trophy-700/55` border, `trophy-glow`, `trophy-spot`, the foil `trophy-sweep`.
 - **`grid-cards`**: 2 on a phone, 3 from 600, then 248px tracks — always cards.
-  Home's Now playing sits beside completion only from 1536 (the sidebar takes
-  232px; at 1280 its cards clipped).
+  Desktop main padding is 40px 48px 64px (`page-container`).
 - **Sort lives in `SortControl`** — a phone-header icon, a `PageHeader` pill
   from 768.
 - **Notifications**: each settled sync compares award counts with the device's
   marks and files what moved — per game, 30 days, 50 max, per device. Home's
-  Recent unlocks reuses `NotificationRow`.
+  Recent feed reads them (Trophy / 100% chips).
 - **Naming**: users see "Folders", "PlayStation"; code and stored keys keep
   `collections`, `ps5`, `sidebarConfig`. Old `SidebarConfig` keys (tab
   visibility, order, names) may still be stored and are ignored.
@@ -225,8 +229,9 @@ A library runs to 150 cards, so anything per card is paid 150 times.
 - `upsertNote` is two requests (read time, then write). An RPC with a
   conditional upsert would make it one.
 - `deleteCollection` writes once per affected game and note.
-- **Phase 4 of REDESIGN_HANDOFF.md** (Home, Library list, game page, Stats) is
-  not built.
+- **Phase 4** (see `CLAUDE_CODE_HANDOFF.md`): 0.27.0 built the shared pieces,
+  Home and Stats. Library + game page (0.28), list pages (0.29) and Settings /
+  sign-in / dialogs (0.30) are not built. Stats' Earned ignores the period.
 - **Mixed line endings**: CRLF in `App.tsx`, `db.ts`, `types.ts`, several
   `ui/` files, `package-lock.json`, the edge function, `schema.sql`. Keep each
   file's own.

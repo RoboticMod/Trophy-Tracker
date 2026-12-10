@@ -62,10 +62,10 @@ export const AddMenu: React.FC<{
         aria-label="New"
         className={cn(
           'flex items-center justify-center rounded-control bg-gradient-to-br from-accent-600 to-accent-500 text-gray-1000 shadow-[inset_0_1px_0_rgb(255_255_255/0.3),0_0_14px_-5px_var(--color-accent-700)] transition-colors hover:from-accent-650 hover:to-accent-600',
-          size === 'desktop' ? 'h-9 w-9' : 'h-10 w-10',
+          size === 'desktop' ? 'h-8 w-8' : 'h-10 w-10',
         )}
       >
-        <Plus size={size === 'desktop' ? 18 : 20} />
+        <Plus size={size === 'desktop' ? 17 : 20} />
       </button>
 
       <AnimatePresence>

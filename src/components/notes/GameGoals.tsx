@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Check, Plus } from 'lucide-react';
 import { useNotes } from '../../context/GameContext';
 import { UserGame } from '../../types';
-import { byRecent, isNoteDone, noteChecks } from '../../lib/notes';
+import { byRecent, isGoal, isNoteDone, noteChecks } from '../../lib/notes';
 import { SectionRule } from '../ui';
 import { cn } from '../../lib/cn';
 
@@ -15,7 +15,8 @@ export const GameGoals: React.FC<{ game: UserGame; onOpenNote: () => void }> = (
   const { notes } = useNotes();
   const navigate = useNavigate();
   const linked = notes.filter((n) => n.gameIds.includes(game.id)).sort(byRecent);
-  const finished = linked.filter((n) => isNoteDone(n)).length;
+  const goals = linked.filter(isGoal);
+  const finished = goals.filter((n) => isNoteDone(n)).length;
 
   const go = (to: string) => {
     onOpenNote();
@@ -26,7 +27,7 @@ export const GameGoals: React.FC<{ game: UserGame; onOpenNote: () => void }> = (
     <section className="flex flex-col gap-3">
       <SectionRule
         title="Your goals"
-        count={linked.length > 0 ? `${finished}/${linked.length}` : undefined}
+        count={goals.length > 0 ? `${finished}/${goals.length}` : undefined}
       />
       <div className="flex flex-col">
         {linked.map((note) => {
@@ -42,7 +43,7 @@ export const GameGoals: React.FC<{ game: UserGame; onOpenNote: () => void }> = (
               <span
                 className={cn(
                   'flex h-5 w-5 shrink-0 items-center justify-center rounded-[6px]',
-                  done ? 'bg-positive-700' : 'border-2 border-gray-500',
+                  done ? 'bg-violet-900' : 'border-2 border-violet-900/35',
                 )}
               >
                 {done ? <Check size={13} strokeWidth={3} className="text-gray-50" /> : null}

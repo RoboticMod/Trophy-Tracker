@@ -526,6 +526,7 @@ interface NoteRow {
   pinned: boolean;
   created_at: string;
   updated_at: string;
+  completed_at?: string | null;
 }
 
 const toNote = (row: NoteRow): Note | null =>
@@ -541,6 +542,7 @@ const toNote = (row: NoteRow): Note | null =>
     pinned: row.pinned,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    completedAt: row.completed_at ?? undefined,
   });
 
 /**
@@ -571,6 +573,12 @@ export async function listNotes(userId: string): Promise<Note[]> {
 }
 
 /**
+ * Whether `notes.completed_at` exists (added in 0.27.0). Same rule as the game
+ * columns: the first write refused for it drops it, and saving carries on.
+ */
+let notesHaveCompletedAt = true;
+
+/**
  * Last write wins on `updated_at`: a write older than the row already stored —
  * a queued edit replayed after a newer one from another device — is skipped.
  */
@@ -584,22 +592,32 @@ export async function upsertNote(note: Note, userId: string): Promise<void> {
   if (readError) throw noteFailure(readError);
   if (current && (current as { updated_at: string }).updated_at > note.updatedAt) return;
 
-  const { error } = await supabase.from('notes').upsert(
-    {
-      id: note.id,
-      user_id: userId,
-      title: note.title,
-      blocks: note.blocks,
-      game_ids: note.gameIds,
-      collection_ids: note.collectionIds,
-      status: note.status,
-      difficulty: note.difficulty,
-      pinned: note.pinned,
-      created_at: note.createdAt,
-      updated_at: note.updatedAt,
-    },
-    { onConflict: 'user_id,id' },
-  );
+  const row = {
+    id: note.id,
+    user_id: userId,
+    title: note.title,
+    blocks: note.blocks,
+    game_ids: note.gameIds,
+    collection_ids: note.collectionIds,
+    status: note.status,
+    difficulty: note.difficulty,
+    pinned: note.pinned,
+    created_at: note.createdAt,
+    updated_at: note.updatedAt,
+  };
+  const write = () => {
+    const payload: typeof row & { completed_at?: string | null } = notesHaveCompletedAt
+      ? { ...row, completed_at: note.completedAt ?? null }
+      : row;
+    return supabase.from('notes').upsert(payload, { onConflict: 'user_id,id' });
+  };
+
+  let { error } = await write();
+  if (error && notesHaveCompletedAt && isUnknownColumn(error)) {
+    notesHaveCompletedAt = false;
+    schemaOutOfDate = true;
+    ({ error } = await write());
+  }
   if (error) throw noteFailure(error);
 }
 

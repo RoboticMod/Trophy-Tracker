@@ -17,7 +17,7 @@ import { TrophyBadge, awardNoun, awardNounFor, awardProgressLabel } from './Trop
 import { Button, Meter } from './ui';
 
 /** A notification with its game, for one that still exists in the library. */
-export interface NotificationEntry {
+interface NotificationEntry {
   note: ProgressNotification;
   game: UserGame;
   gained: number;
@@ -112,7 +112,7 @@ const Spotlight: React.FC<{
 };
 
 /** One game's progress, and the way to it. Also Home's Recent unlocks rows. */
-export const NotificationRow: React.FC<{ entry: NotificationEntry; unread: boolean; onOpen: () => void }> = ({
+const NotificationRow: React.FC<{ entry: NotificationEntry; unread: boolean; onOpen: () => void }> = ({
   entry,
   unread,
   onOpen,

@@ -440,7 +440,9 @@ alter table public.notes
   add column if not exists difficulty     text,
   add column if not exists pinned         boolean not null default false,
   add column if not exists created_at     timestamptz not null default now(),
-  add column if not exists updated_at     timestamptz not null default now();
+  add column if not exists updated_at     timestamptz not null default now(),
+  -- When the note last became done. Null for notes finished before 0.27.0.
+  add column if not exists completed_at   timestamptz;
 
 alter table public.notes drop constraint if exists notes_status_check;
 alter table public.notes add constraint notes_status_check

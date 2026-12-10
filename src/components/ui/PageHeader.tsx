@@ -34,12 +34,18 @@ export const PageHeader: React.FC<{
   subtitle?: React.ReactNode;
   /** Controls pushed to the trailing edge, above the fold on a wide screen. */
   action?: React.ReactNode;
+  /** A 36px tile before the title (list pages). */
+  icon?: React.ReactNode;
+  /** A figure after the title, in grey. */
+  count?: React.ReactNode;
   className?: string;
 }> = ({
   title,
   badge,
   subtitle,
   action,
+  icon,
+  count,
   className,
 }) => {
   /**
@@ -69,10 +75,18 @@ export const PageHeader: React.FC<{
    */
   if (!phone) {
     return (
-      <div className={cn('flex items-end gap-4', className)}>
+      <div className={cn('flex items-center gap-4', className)}>
         <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 flex-wrap items-center gap-2.5">
-            <h1 className="min-w-0 text-550 font-bold tracking-tight text-gray-1000">{title}</h1>
+          <div className="flex min-w-0 flex-wrap items-center gap-3">
+            {icon ? (
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-gray-200">
+                {icon}
+              </span>
+            ) : null}
+            <h1 className="min-w-0 text-700 font-bold tracking-tight text-gray-1000">{title}</h1>
+            {count !== undefined ? (
+              <span className="text-150 tabular-nums text-gray-600">{count}</span>
+            ) : null}
             {subtitle ? null : pills}
           </div>
           {subtitle ? (

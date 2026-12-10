@@ -16,7 +16,7 @@ import { TrophyBadge, awardNoun, awardProgressLabel } from './TrophyBadge';
 import { EditGameModal, GameInfoModal, GamePersonalModal } from '../lib/lazyDialogs';
 import { Celebration } from './Celebration';
 import { Meter, OverlayBadge } from './ui';
-import { formatRating, ratingColor } from '../lib/rating';
+import { RatingChip } from './RatingChip';
 import { completionPercent, isPerfect } from '../lib/completion';
 import { formatHours, relativeTime } from '../lib/format';
 import { useCelebrationFor } from '../lib/useCelebration';
@@ -414,21 +414,9 @@ const GameCardImpl: React.FC<GameCardProps> = ({
           {isMastered && <div aria-hidden className="trophy-sweep" />}
         </div>
 
-        {/* The score, top left, on the same edge as the title and the strip:
-            a scrim with a hairline ring in the score's own colour, so the
-            verdict reads from across the grid before the digits do. White
-            figures inside it — the ring already says how good. A dark shadow
-            with no offset lifts it off a bright picture. */}
+        {/* The score, top left, on the same edge as the title and the strip. */}
         {game.rating ? (
-          <span
-            title={`Game rated ${formatRating(game.rating)} out of 10`}
-            className="absolute left-2.5 top-2.5 z-10 inline-flex h-5.5 min-w-8 items-center justify-center rounded-sm bg-gray-25/55 px-1.5 text-75 font-bold tabular-nums text-gray-1000 [text-shadow:0_0_4px_rgb(3_5_10/0.8)] md:left-3 md:top-3 md:h-6 md:min-w-9 md:text-90"
-            style={{
-              boxShadow: `inset 0 0 0 1px ${ratingColor(game.rating)}, 0 0 8px rgb(3 5 10 / 0.75)`,
-            }}
-          >
-            {formatRating(game.rating)}
-          </span>
+          <RatingChip rating={game.rating} className="absolute left-2.5 top-2.5 md:left-3 md:top-3" />
         ) : null}
 
         {/* Top right: the award mark on a finished game, and — on a wide screen

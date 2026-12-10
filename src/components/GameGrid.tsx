@@ -19,12 +19,8 @@ interface GameListProps {
   renderAction?: RenderAction;
   hidePlatform?: boolean;
   meta?: CardMeta;
-  /**
-   * The grid's columns: the page's own, a half-width platform column's,
-   * exactly three (Home's Now playing, beside the completion panel), or a
-   * sideways snap-scrolling strip of 260px cards (the same, on a phone).
-   */
-  columns?: 'page' | 'half' | 'three' | 'strip';
+  /** The grid's columns: the page's own, or a half-width platform column's. */
+  columns?: 'page' | 'half';
 }
 
 /**
@@ -45,19 +41,7 @@ export const GameList: React.FC<GameListProps> = ({
   const { collections, profile, added, follow, celebration, celebrationPlayed } = useGame();
 
   return (
-    <div
-      className={
-        columns === 'half'
-          ? 'grid-cards-half'
-          : columns === 'three'
-            ? 'grid-cards-three'
-            : columns === 'strip'
-              ? // Vertical room for the card's glow: a sideways scroller
-                // clips top and bottom too.
-                'card-strip scroll-row -mx-4 -my-2.5 px-4 py-2.5'
-              : 'grid-cards'
-      }
-    >
+    <div className={columns === 'half' ? 'grid-cards-half' : 'grid-cards'}>
       <AnimatePresence>
         {games.map((game) => (
           <GameCard
@@ -141,17 +125,17 @@ const PlatformColumns: React.FC<SectionProps> = ({ groups, renderAction, meta })
 
 /**
  * Where a stuck heading sits: half a rem clear of the phone's fixed top bar
- * (3.5rem) and bottom bar (3.75rem).
+ * (3.75rem) and bottom bar (3.75rem).
  *
  * Sticky offsets count from <main>'s content edge, not the screen's, and main
- * is padded to clear those same bars (4.25rem above, 5.5rem below) — so the
+ * is padded to clear those same bars (4.5rem above, 5.5rem below) — so the
  * offsets are what is left once that padding is taken off, and the safe-area
  * insets, which are in both, cancel out.
  */
 const STICK_TOP = '-0.25rem';
 const STICK_BOTTOM = '-1.25rem';
 /** Scrolling to a section is measured from the screen's edge, where they do count. */
-const JUMP_TOP = 'calc(4rem + env(safe-area-inset-top))';
+const JUMP_TOP = 'calc(4.25rem + env(safe-area-inset-top))';
 /** One stuck heading's height plus the gap to the next one stacked on it. */
 const STICK_STEP = '2.875rem';
 

@@ -27,6 +27,39 @@ export function relativeTime(iso: string | undefined | null): string {
   return new Date(then).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 }
 
+/** Whole calendar days from then to today, in the reader's time zone. */
+const daysAgo = (then: Date): number => {
+  const start = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  return Math.round((start(new Date()) - start(then)) / DAY);
+};
+
+/**
+ * The day something happened, for a feed: "Today", "Yesterday", "8 Dec", and
+ * the year too once it is not this one.
+ */
+export function formatDay(iso: string | undefined | null): string {
+  if (!iso) return '';
+  const then = new Date(iso);
+  if (Number.isNaN(then.getTime())) return '';
+  const days = daysAgo(then);
+  if (days <= 0) return 'Today';
+  if (days === 1) return 'Yesterday';
+  return then.toLocaleDateString(undefined, {
+    day: 'numeric',
+    month: 'short',
+    ...(then.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }),
+  });
+}
+
+/** When a game was last played: "Today", "3 days ago" within the week, then "6 Dec". */
+export function formatLastPlayed(iso: string | undefined | null): string {
+  if (!iso) return '';
+  const then = new Date(iso);
+  if (Number.isNaN(then.getTime())) return '';
+  const days = daysAgo(then);
+  return days >= 2 && days < 7 ? `${days} days ago` : formatDay(iso);
+}
+
 /** "1,204" — thousands separators for counts large enough to need scanning. */
 export const formatCount = (value: number): string => value.toLocaleString();
 
